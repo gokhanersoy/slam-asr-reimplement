@@ -71,6 +71,10 @@ class SpeechEncoderWrapper(nn.Module):
         if self.freeze_encoder:
             self.freeze()
 
+        # Ensure encoder weights are in float32 (transformers v5+ may load Whisper in float16 by default,
+        # causing F.conv1d float vs c10::Half mismatches with float32 mel inputs; AMP handles fp16/bf16).
+        self.encoder = self.encoder.float()
+
     def freeze(self):
         """Freeze all parameters in the speech encoder."""
         for param in self.encoder.parameters():
@@ -105,6 +109,9 @@ class SpeechEncoderWrapper(nn.Module):
         context = torch.no_grad() if (self.freeze_encoder and not self.training) else torch.enable_grad()
 
         with context:
+            encoder_param = next(self.encoder.parameters(), None)
+            if encoder_param is not None and input_values.dtype != encoder_param.dtype:
+                input_values = input_values.to(dtype=encoder_param.dtype)
             if self.encoder_type == "whisper":
                 # input_values: (batch, 80/128, 3000)
                 outputs = self.encoder(input_values)

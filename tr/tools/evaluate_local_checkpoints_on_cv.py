@@ -186,6 +186,56 @@ def is_valid_manifest(path):
     return False
 
 
+def extract_model_tag(folder_name):
+    """Extract canonical model tag from a Drive checkpoint folder name."""
+    m = re.search(r"slam_asr_tr_tsc_?(.*)", folder_name)
+    if m and m.group(1):
+        tag = m.group(1).replace("_", "-").strip("-")
+        return tag if tag else "t0"
+    if re.search(r"t1[-_]ta\b", folder_name.lower()):
+        return "t1-ta"
+    return "t0"
+
+
+def resolve_model_code_dir(folder_name, repo_tsc_root="tr/tsc"):
+    """Map a checkpoint folder name to its exact model code directory under tr/tsc/."""
+    tag = extract_model_tag(folder_name)
+    aliases = {
+        "t1-ta": "t1-ta",
+        "t3-ng-ta-gormez": "t3-ng-ta-ctx",
+        "t4-ng-ta-gormez-arslan": "t4-ng-ta-ctx-postcorr",
+        "t4-ng-ta-gormez-lora": "t4-ng-ta-ctx-lora",
+        "t5-ng-ta-gormez-tail-aug-lora": "t5-ng-ta-ctx-tail-aug-lora",
+    }
+    mapped_tag = aliases.get(tag, tag)
+
+    # Search relative roots in case script is invoked from tr/tools or repo root
+    roots = [
+        repo_tsc_root,
+        os.path.join("..", "tsc"),
+        os.path.join("..", "..", "tr", "tsc"),
+    ]
+    for root in roots:
+        exact = os.path.join(root, mapped_tag)
+        if os.path.isdir(exact) and os.path.exists(os.path.join(exact, "evaluate.py")):
+            return os.path.abspath(exact)
+        # Prefix fallback for truncated folder names
+        if os.path.isdir(root):
+            for entry in sorted(os.listdir(root)):
+                full = os.path.join(root, entry)
+                if (
+                    os.path.isdir(full)
+                    and os.path.exists(os.path.join(full, "evaluate.py"))
+                    and (entry.startswith(mapped_tag) or mapped_tag.startswith(entry))
+                ):
+                    return os.path.abspath(full)
+            fallback = os.path.join(root, "t5-ng-ta-ctx-tail-aug-lora")
+            if os.path.isdir(fallback) and os.path.exists(os.path.join(fallback, "evaluate.py")):
+                return os.path.abspath(fallback)
+
+    return os.path.abspath(".")
+
+
 def find_checkpoints(root_dir, model_filter=None):
     """Find all valid SLAM-ASR checkpoint directories."""
     candidates = sorted(
@@ -365,37 +415,28 @@ def main():
         print("[*] İptal edildi.")
         return
 
-    # Evaluate script
-    eval_script = "tr/tsc/t5-ng-ta-ctx-tail-aug-lora/evaluate.py"
-    if not os.path.exists(eval_script):
-        eval_script = "evaluate.py"
-    if not os.path.exists(eval_script):
-        for cand in [
-            "tr/tsc/t4-ng-ta-ctx-lora/evaluate.py",
-            "tr/cv/t5-ng-ta-ctx-tail-aug-lora/evaluate.py",
-            "../tr/tsc/t5-ng-ta-ctx-tail-aug-lora/evaluate.py",
-        ]:
-            if os.path.exists(cand):
-                eval_script = cand
-                break
+    cv_manifest_abs = os.path.abspath(cv_manifest)
 
     for idx, fname, fdir, ckpt, eval_file in to_run:
         print("\n" + "=" * 80)
         print(f"[{idx}/{len(checkpoints)}] Test Başlatılıyor: {fname}")
         print("=" * 80)
 
-        # Config dosyası: Önce Drive klasöründeki hardware_adaptive_turkish.yaml, yoksa repo içi fallback
+        model_code_dir = resolve_model_code_dir(fname)
+        eval_script = os.path.join(model_code_dir, "evaluate.py")
+
+        # Config dosyası: Önce Drive klasöründeki hardware_adaptive_turkish.yaml, yoksa modelin kendi config'i
         config_path = os.path.join(fdir, "hardware_adaptive_turkish.yaml")
         if not os.path.exists(config_path):
-            config_path = "tr/tsc/t5-ng-ta-ctx-tail-aug-lora/config/hardware_adaptive_turkish.yaml"
+            config_path = os.path.join(model_code_dir, "config", "hardware_adaptive_turkish.yaml")
 
         cmd = [
             sys.executable,
             eval_script,
-            "--config", config_path,
-            "--checkpoint", ckpt,
-            "--manifest", cv_manifest,
-            "--output_file", eval_file,
+            "--config", os.path.abspath(config_path),
+            "--checkpoint", os.path.abspath(ckpt),
+            "--manifest", cv_manifest_abs,
+            "--output_file", os.path.abspath(eval_file),
             "--beam_size", str(args.beam_size),
             "--language", "tr",
         ]
@@ -404,8 +445,11 @@ def main():
         if args.batch_size:
             cmd.extend(["--batch_size", str(args.batch_size)])
 
+        print(f"[*] Model Dizini: {model_code_dir}")
         print(f"[*] Komut: {' '.join(cmd)}")
-        ret = subprocess.run(cmd)
+        env = os.environ.copy()
+        env["PYTHONPATH"] = model_code_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        ret = subprocess.run(cmd, cwd=model_code_dir, env=env)
 
         if ret.returncode == 0 and os.path.exists(eval_file):
             w, c = get_existing_metrics(eval_file)
