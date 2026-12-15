@@ -198,6 +198,7 @@ def download_from_mdc(output_dir: str, dataset_id: str, api_key: str) -> str:
     os.makedirs(output_dir, exist_ok=True)
 
     # 1. Primary Method: Direct REST API (Streaming with progress bar and exact destination)
+    rest_err_msg = None
     try:
         print("[*] Connecting to Mozilla Data Collective REST API...")
         download_url, filename = fetch_download_url_from_mdc(dataset_id, api_key)
@@ -210,7 +211,8 @@ def download_from_mdc(output_dir: str, dataset_id: str, api_key: str) -> str:
         download_file_with_progress(download_url, dest_path)
         return dest_path
     except Exception as rest_err:
-        print(f"[!] REST API download encountered an issue: {rest_err}")
+        rest_err_msg = str(rest_err)
+        print(f"[!] REST API download encountered an issue: {rest_err_msg}")
 
     # 2. Secondary Fallback: Official datacollective SDK if installed
     try:
@@ -223,10 +225,10 @@ def download_from_mdc(output_dir: str, dataset_id: str, api_key: str) -> str:
     except Exception as sdk_err:
         raise RuntimeError(
             f"Failed to download Common Voice dataset from MDC.\n"
-            f"  • REST API error: {rest_err}\n"
+            f"  • REST API error: {rest_err_msg}\n"
             f"  • SDK error: {sdk_err}\n"
             f"Please verify your MDC_API_KEY and ensure you accepted the dataset terms on https://mozilladatacollective.com"
-        ) from rest_err
+        ) from sdk_err
 
 
 def extract_archive(tar_path: str, extract_dir: str):
