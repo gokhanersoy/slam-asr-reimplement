@@ -28,7 +28,8 @@ from typing import Dict, List, Optional, Tuple
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from slam_asr.utils.metrics import normalize_text_turkish
 
-MDC_DATASET_ID = "cmu5wkah500c2o10719lem8m8"
+# Common Voice 28.0 Turkish (CV 27.0 archived ID was cmu5wkah500c2o10719lem8m8)
+MDC_DATASET_ID = "cmxnvw4ra00cp06mnuu2euox1"
 MDC_API_URL = f"https://mozilladatacollective.com/api/datasets/{MDC_DATASET_ID}/download"
 
 
