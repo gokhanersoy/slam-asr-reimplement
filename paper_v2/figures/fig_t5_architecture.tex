@@ -1,0 +1,334 @@
+\documentclass[tikz,border=12pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+
+\usetikzlibrary{positioning, shapes.geometric, arrows.meta, calc, backgrounds, fit}
+
+% Refined academic publication palette (IEEE / Elsevier)
+\definecolor{frozenbg}{RGB}{235, 243, 252}
+\definecolor{frozenborder}{RGB}{37, 99, 176}
+\definecolor{frozendark}{RGB}{23, 64, 120}
+
+\definecolor{trainbg}{RGB}{255, 245, 235}
+\definecolor{trainborder}{RGB}{217, 95, 14}
+\definecolor{traindark}{RGB}{148, 56, 6}
+
+\definecolor{augbg}{RGB}{232, 249, 245}
+\definecolor{augborder}{RGB}{15, 138, 122}
+\definecolor{augdark}{RGB}{10, 92, 82}
+
+\definecolor{ctxrecbg}{RGB}{245, 241, 255}
+\definecolor{ctxrecborder}{RGB}{109, 74, 188}
+
+\definecolor{ctxattnbg}{RGB}{236, 246, 255}
+\definecolor{ctxattnborder}{RGB}{37, 118, 198}
+
+\definecolor{ctxresbg}{RGB}{246, 248, 250}
+\definecolor{ctxresborder}{RGB}{100, 116, 139}
+
+\definecolor{neutralbg}{RGB}{248, 250, 252}
+\definecolor{neutralborder}{RGB}{130, 145, 165}
+
+\definecolor{textdark}{RGB}{20, 30, 48}
+\definecolor{textmuted}{RGB}{82, 96, 118}
+\definecolor{containerbg}{RGB}{255, 251, 246}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily,
+    >=Stealth,
+    % Node styles
+    io/.style={
+        draw=neutralborder, line width=1.1pt, fill=white,
+        rounded corners=5pt, inner sep=7pt, align=center, text=textdark
+    },
+    op/.style={
+        draw=neutralborder, line width=1.0pt, fill=neutralbg,
+        rounded corners=5pt, inner sep=7pt, align=center, text=textdark
+    },
+    frozen/.style={
+        draw=frozenborder, line width=1.3pt, fill=frozenbg,
+        rounded corners=5pt, inner sep=7pt, align=center, text=textdark
+    },
+    train/.style={
+        draw=trainborder, line width=1.25pt, fill=trainbg,
+        rounded corners=5pt, inner sep=7pt, align=center, text=textdark
+    },
+    aug/.style={
+        draw=augborder, line width=1.2pt, dashed, fill=augbg,
+        rounded corners=5pt, inner sep=7pt, align=center, text=textdark
+    },
+    branchrec/.style={
+        draw=ctxrecborder, line width=1.1pt, fill=ctxrecbg,
+        rounded corners=4pt, inner sep=5.5pt, align=center, text=textdark,
+        minimum width=6.15cm
+    },
+    branchattn/.style={
+        draw=ctxattnborder, line width=1.1pt, fill=ctxattnbg,
+        rounded corners=4pt, inner sep=5.5pt, align=center, text=textdark,
+        minimum width=6.15cm
+    },
+    branchres/.style={
+        draw=ctxresborder, line width=1.1pt, fill=ctxresbg,
+        rounded corners=4pt, inner sep=5.5pt, align=center, text=textdark,
+        minimum width=6.15cm
+    },
+    % Badges
+    badgefrozen/.style={
+        fill=frozenborder, text=white, font=\sffamily\bfseries\fontsize{6.5}{7.5}\selectfont,
+        rounded corners=2.5pt, inner xsep=4.5pt, inner ysep=2pt
+    },
+    badgetrain/.style={
+        fill=trainborder, text=white, font=\sffamily\bfseries\fontsize{6.5}{7.5}\selectfont,
+        rounded corners=2.5pt, inner xsep=4.5pt, inner ysep=2pt
+    },
+    badgeaug/.style={
+        fill=augborder, text=white, font=\sffamily\bfseries\fontsize{6.5}{7.5}\selectfont,
+        rounded corners=2.5pt, inner xsep=4.5pt, inner ysep=2pt
+    },
+    % Arrows & dimension annotations
+    conn/.style={->, line width=1.25pt, draw=textdark!85},
+    bypass/.style={->, line width=1.0pt, densely dotted, draw=textmuted},
+    dim/.style={
+        font=\sffamily\fontsize{7.2}{8.5}\selectfont\itshape, text=textdark!85,
+        fill=white, inner xsep=4pt, inner ysep=1.5pt, rounded corners=2pt
+    },
+    tierlabel/.style={
+        font=\sffamily\bfseries\fontsize{7.8}{9}\selectfont, text=textmuted, anchor=west
+    },
+    legswatch/.style={
+        minimum width=0.55cm, minimum height=0.26cm, inner sep=0pt, rounded corners=2pt
+    }
+]
+
+    % =========================================================================
+    % TITLE HEADER
+    % =========================================================================
+    \node (title) at (11.15, 16.95) [font=\sffamily\bfseries\large, text=textdark] {
+        Unified Architecture of Proposed Model \texttt{t5-ng-ta-ctx-tail-aug-lora}
+    };
+    \node (subtitle) at (11.15, 16.42) [font=\sffamily\footnotesize, text=textmuted] {
+        Online Utterance-Final Tail-Augmentation + Frozen Whisper-Large-v3 + 4-Stage Multi-Branch Hybrid Projector + LoRA-Adapted Qwen2.5-7B-Instruct
+    };
+
+    % =========================================================================
+    % TIER 1: ACOUSTIC FRONT-END & ONLINE TAIL-AUGMENTATION (y = 14.10)
+    % =========================================================================
+    \node [tierlabel] at (0.15, 15.55) {TIER 1 \;|\; ACOUSTIC FRONT-END \& ONLINE BOUNDARY AUGMENTATION};
+
+    \node (raw_audio) [io, minimum width=3.15cm, minimum height=1.70cm] at (1.75, 14.10) {
+        \textbf{\small Raw Speech $X^S$}\\[3pt]
+        \scriptsize 16 kHz Mono\\
+        \scriptsize Audio Waveform
+    };
+
+    \node (wave_aug) [aug, minimum width=5.40cm, minimum height=1.70cm] at (6.85, 14.10) {
+        \textbf{\small Waveform Tail-Augmentation}\\[3pt]
+        \scriptsize Final 20\%--35\% Tail (Utterance Core Intact):\\
+        \scriptsize $\bullet$ Speed $1.15\times$--$1.35\times$ (40 ms fade, $p\!=\!0.8$)\\
+        \scriptsize $\bullet$ Energy Decay $-3$ to $-8$ dB ($p\!=\!0.8$)
+    };
+    \node at ([xshift=6pt, yshift=0pt]wave_aug.north west) [badgeaug, anchor=west] {ONLINE \textperiodcentered{} TRAIN ONLY};
+
+    \node (mel_spec) [op, minimum width=4.65cm, minimum height=1.70cm] at (12.75, 14.10) {
+        \textbf{\small Log-Mel + Tail Masking}\\[3pt]
+        \scriptsize 30 s Pad $\to$ 128-bin Log-Mel\\
+        \scriptsize 25 ms Window / 10 ms Stride\\
+        \scriptsize \textcolor{augdark}{\textbf{+ Tail SpecMask} ($p\!=\!0.6$, Train)}
+    };
+
+    \node (whisper) [frozen, minimum width=5.30cm, minimum height=1.70cm] at (18.65, 14.10) {
+        \textbf{\small Whisper-Large-v3 Encoder}\\[3pt]
+        \scriptsize 32 Transformer Layers \textperiodcentered{} Conv1D ($s\!=\!2$)\\
+        \scriptsize Frame Rate: 50 Hz ($T$ frames)\\
+        \scriptsize Output: $H^S \in \mathbb{R}^{T \times 1280}$
+    };
+    \node at ([xshift=6pt, yshift=0pt]whisper.north west) [badgefrozen, anchor=west] {FROZEN};
+
+    % Tier 1 horizontal arrows
+    \draw [conn] (raw_audio.east) -- (wave_aug.west);
+    \draw [conn] (wave_aug.east) -- (mel_spec.west);
+    \draw [conn] (mel_spec.east) -- (whisper.west);
+
+    % Eval/Test bypass cleanly underneath Tier 1
+    \draw [bypass] (raw_audio.south) -- ++(0,-0.45) -|
+        node[pos=0.25, below, yshift=-1pt, font=\sffamily\fontsize{6.8}{8}\selectfont\itshape, text=textmuted]
+        {Validation / Test Path (Bypass Online Tail-Augmentation)}
+        (mel_spec.south);
+
+    % =========================================================================
+    % TIER 2: TRAINABLE 4-STAGE HYBRID PROJECTOR (y = 7.90)
+    % =========================================================================
+    % Stage 1: Multi-Order Acoustic N-Gram Conv
+    \node (stage1) [train, minimum width=3.80cm, minimum height=4.55cm] at (2.25, 7.90) {
+        \textbf{\small Stage 1: Acoustic}\\[-1pt]
+        \textbf{\small N-Gram Conv (\texttt{ng})}\\[7pt]
+        \scriptsize 4 Parallel Depthwise Conv1D\\
+        \scriptsize $K \in \{1, 3, 5, 9\}$ (20--180 ms)\\[6pt]
+        \scriptsize $\downarrow$\\[5pt]
+        \scriptsize Dynamic Softmax Router\\
+        \scriptsize $\alpha = \text{softmax}(W_g H^S)$\\[6pt]
+        \scriptsize $\downarrow$\\[5pt]
+        \scriptsize Gated Residual + LN\\
+        \scriptsize \textcolor{textmuted}{$H_{\text{ng}} \in \mathbb{R}^{T \times 1280}$}
+    };
+
+    % Stage 2: Segmental Temporal Attention Downsampler
+    \node (stage2) [train, minimum width=3.80cm, minimum height=4.55cm] at (6.75, 7.90) {
+        \textbf{\small Stage 2: Temporal}\\[-1pt]
+        \textbf{\small Attn Downsampler (\texttt{ta})}\\[7pt]
+        \scriptsize Window Grouping ($k=5$)\\
+        \scriptsize $50\text{ Hz} \to 10\text{ Hz}$ ($N\!=\!\lfloor T/5 \rfloor$)\\[6pt]
+        \scriptsize $\downarrow$\\[5pt]
+        \scriptsize Intra-Window Soft Attn\\
+        \scriptsize Centroid Pooling\\[6pt]
+        \scriptsize $\downarrow$\\[5pt]
+        \scriptsize Hybrid Concat $[5\text{ fr.} \,;\, \text{cent.}]$\\
+        \scriptsize \textcolor{textmuted}{$Z^S \in \mathbb{R}^{N \times 7680}$}
+    };
+
+    % Stage 3: Parallel 3-Branch Hybrid Context Block (ctx) — clean gaps, zero hyphenation!
+    \node (st3_hdr) at (12.85, 10.22) [font=\sffamily\bfseries\scriptsize, text=traindark] {
+        Stage 3: Parallel 3-Branch Context Block (\texttt{ctx})
+    };
+
+    \node (br1) [branchrec, minimum height=1.12cm] at (12.85, 9.38) {
+        \textbf{\scriptsize Branch 1: Recurrent Memory (G\"ormez \texttt{ctx})}\\[2pt]
+        \fontsize{6.8}{8.2}\selectfont 2-Layer BiGRU ($256\times 2$) + LN + GELU $\to \mathbb{R}^{N \times 512}$
+    };
+
+    \node (br2) [branchattn, minimum height=1.26cm] at (12.85, 7.90) {
+        \textbf{\scriptsize Branch 2: Dual-Scale Split-Heads Attn (\texttt{ng+ta})}\\[2pt]
+        \fontsize{6.8}{8.2}\selectfont Linear(512) $\to$ 4-Head MHSA (2 Local $W\!=\!5$ + 2 Global)\\
+        \fontsize{6.8}{8.2}\selectfont Gated Residual + FFN $\to \mathbb{R}^{N \times 512}$
+    };
+
+    \node (br3) [branchres, minimum height=1.12cm] at (12.85, 6.42) {
+        \textbf{\scriptsize Branch 3: Residual Acoustic Skip}\\[2pt]
+        \fontsize{6.8}{8.2}\selectfont Linear ($7680 \to 512$) + LN + GELU $\to \mathbb{R}^{N \times 512}$
+    };
+
+    % Stage 4: Multi-Branch Fusion & Projection
+    \node (stage4) [train, minimum width=3.95cm, minimum height=4.55cm] at (19.15, 7.90) {
+        \textbf{\small Stage 4: Fusion \&}\\[-1pt]
+        \textbf{\small LLM Projection}\\[7pt]
+        \scriptsize Concatenate 3 Branches\\
+        \scriptsize $[H_{\text{rec}} ; H_{\text{attn}} ; H_{\text{res}}] \in \mathbb{R}^{N \times 1536}$\\[6pt]
+        \scriptsize $\downarrow$\\[5pt]
+        \scriptsize LayerNorm + Fusion MLP\\
+        \scriptsize $1536 \to 2048 \xrightarrow{\text{GELU}} 3584$\\[6pt]
+        \scriptsize $\downarrow$\\[5pt]
+        \scriptsize Speech Embeddings\\
+        \scriptsize \textcolor{textmuted}{$E^S \in \mathbb{R}^{N \times 3584}$}
+    };
+
+    % Dashed orange container strictly around Tier 2 blocks
+    \begin{scope}[on background layer]
+        \node (proj_box) [
+            draw=trainborder, line width=1.25pt, dashed, fill=containerbg,
+            rounded corners=8pt, inner xsep=11pt, inner ysep=10pt,
+            fit=(stage1) (stage2) (br1) (br2) (br3) (st3_hdr) (stage4)
+        ] {};
+    \end{scope}
+
+    % TIER 2 header cleanly placed ABOVE proj_box border, right of the incoming arrow (zero overlap!)
+    \node [tierlabel, text=traindark, fill=white, inner xsep=3pt] at ([xshift=2.40cm, yshift=9pt]proj_box.north west) {
+        TIER 2 \;|\; TRAINABLE 4-STAGE MULTI-BRANCH HYBRID PROJECTOR (\texttt{ng + ta + ctx})
+    };
+    \node at ([xshift=-12pt, yshift=0pt]proj_box.north east) [badgetrain, anchor=east] {TRAINABLE PROJECTOR};
+
+    % Clean Tier 1 -> Tier 2 connector routed well above TIER 2 label!
+    \draw [conn] (whisper.south) -- ++(0,-1.18) -- ++(-16.40,0)
+        node[pos=0.35, dim] {$H^S \in \mathbb{R}^{T \times 1280}$ (50 Hz)}
+        -- (stage1.north);
+
+    % Internal Tier 2 connections
+    \draw [conn] (stage1.east) -- (stage2.west);
+
+    % Stage 2 -> 3 parallel branches (clean symmetric bus)
+    \coordinate (s2_split) at ($(stage2.east)!0.48!(br2.west)$);
+    \draw [line width=1.25pt, draw=textdark!85] (stage2.east) -- (s2_split);
+    \draw [conn] (s2_split) |- (br1.west);
+    \draw [conn] (s2_split) -- (br2.west);
+    \draw [conn] (s2_split) |- (br3.west);
+
+    % 3 parallel branches -> Stage 4 (clean symmetric bus)
+    \coordinate (s3_merge) at ($(br2.east)!0.52!(stage4.west)$);
+    \draw [line width=1.25pt, draw=textdark!85] (br1.east) -| (s3_merge);
+    \draw [line width=1.25pt, draw=textdark!85] (br2.east) -- (s3_merge);
+    \draw [line width=1.25pt, draw=textdark!85] (br3.east) -| (s3_merge);
+    \draw [conn] (s3_merge) -- (stage4.west);
+
+    % =========================================================================
+    % TIER 3: MULTIMODAL LLM BACKBONE (LoRA) & DECODING (y = 2.60)
+    % =========================================================================
+    \node [tierlabel] at (0.15, 4.02) {TIER 3 \;|\; MULTIMODAL LLM \& DECODING};
+
+    \node (prompt) [io, minimum width=3.55cm, minimum height=1.78cm] at (1.95, 2.60) {
+        \textbf{\small Instruction Prompt}\\[3pt]
+        \scriptsize \textit{``Konu\c{s}may{\i} metne}\\
+        \scriptsize \textit{d\"on\"u\c{s}t\"ur\"un.''}\\[2pt]
+        \scriptsize Token Embeds $E^P$
+    };
+
+    \node (assembly) [op, minimum width=4.35cm, minimum height=1.78cm] at (6.75, 2.60) {
+        \textbf{\small Sequence Assembly}\\[3pt]
+        \scriptsize $\text{Concat}\big(E^P_{\text{pre}},\, E^S,\, E^P_{\text{suf}}\big)$\\[3pt]
+        \scriptsize Unified Multimodal\\
+        \scriptsize Token Stream ($d\!=\!3584$)
+    };
+
+    % Frozen LLM Backbone
+    \node (llm) [frozen, minimum width=5.75cm, minimum height=1.78cm] at (12.85, 2.60) {
+        \textbf{\small Qwen2.5-7B-Instruct}\\[3pt]
+        \scriptsize 28 Transformer Layers \textperiodcentered{} BF16\\
+        \scriptsize Hidden Dim $d_{\text{llm}} = 3584$\\
+        \scriptsize Cross-Entropy Loss on Target $E^T$
+    };
+    \node at ([xshift=6pt, yshift=0pt]llm.north west) [badgefrozen, anchor=west] {FROZEN BACKBONE};
+
+    % Trainable LoRA Adapters cleanly separated below LLM with crisp arrow gap
+    \node (lora) [train, minimum width=5.75cm, minimum height=0.95cm] at (12.85, 0.42) {
+        \textbf{\scriptsize PEFT LoRA Adapters}\\[1.5pt]
+        \scriptsize $W_q, W_k, W_v, W_o$ \textperiodcentered{} $r\!=\!16,\; \alpha\!=\!32$, dropout $0.05$
+    };
+    \node at ([xshift=6pt, yshift=0pt]lora.north west) [badgetrain, anchor=west] {TRAINABLE LoRA};
+
+    \node (decode) [io, minimum width=4.45cm, minimum height=1.78cm] at (19.05, 2.60) {
+        \textbf{\small Decoding \& Output}\\[3pt]
+        \scriptsize Beam Search ($B = 4$)\\
+        \scriptsize + Turkish Text Normalization\\[3pt]
+        \scriptsize \textbf{\textcolor{frozendark}{Turkish Transcript}}
+    };
+
+    % Clean Tier 2 -> Tier 3 connector routed strictly in the gap between proj_box and Tier 3!
+    \draw [conn] (stage4.south) -- ++(0,-0.92) -- ++(-12.40,0)
+        node[pos=0.45, dim] {$E^S \in \mathbb{R}^{N \times 3584}$ (10 Hz)}
+        -- (assembly.north);
+
+    % Tier 3 horizontal connections & LoRA bidirectional link
+    \draw [conn] (prompt.east) -- (assembly.west);
+    \draw [conn] (assembly.east) -- (llm.west);
+    \draw [conn] (llm.east) -- (decode.west);
+    \draw [<->, line width=1.25pt, draw=trainborder] (lora.north) -- (llm.south);
+
+    % =========================================================================
+    % LEGEND BAR (y = -0.68, centered cleanly below all tiers)
+    % =========================================================================
+    \node (leg_f) [frozen, legswatch] at (1.90, -0.68) {};
+    \node (leg_ft) [right=5pt of leg_f, font=\sffamily\scriptsize, text=textdark] {Frozen Pretrained Backbone};
+
+    \node (leg_t) [train, legswatch, right=24pt of leg_ft] {};
+    \node (leg_tt) [right=5pt of leg_t, font=\sffamily\scriptsize, text=textdark] {Trainable Module (Projector / LoRA)};
+
+    \node (leg_a) [aug, legswatch, right=24pt of leg_tt] {};
+    \node (leg_at) [right=5pt of leg_a, font=\sffamily\scriptsize, text=textdark] {Online Training Augmentation};
+
+    \node (leg_o) [op, legswatch, right=24pt of leg_at] {};
+    \node (leg_ot) [right=5pt of leg_o, font=\sffamily\scriptsize, text=textdark] {Deterministic Signal / Seq. Op};
+
+\end{tikzpicture}
+\end{document}

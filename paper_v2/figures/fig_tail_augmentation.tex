@@ -1,0 +1,201 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning, arrows.meta, calc}
+
+% Shared paper palette
+\definecolor{issaiblue}{RGB}{37, 99, 235}
+\definecolor{cvgreen}{RGB}{16, 185, 129}
+\definecolor{postcorrred}{RGB}{220, 38, 38}
+\definecolor{t5gold}{RGB}{217, 119, 6}
+\definecolor{slatebg}{RGB}{248, 250, 252}
+\definecolor{slateborder}{RGB}{148, 163, 184}
+\definecolor{gridgray}{RGB}{226, 232, 240}
+\definecolor{textdark}{RGB}{30, 41, 59}
+\definecolor{textmuted}{RGB}{71, 85, 105}
+
+\begin{document}
+\begin{tikzpicture}[font=\sffamily, >=Stealth]
+
+    % =========================================================
+    % TOP PANEL: Utterance Envelope & Tail Region Isolation
+    % =========================================================
+    \begin{axis}[
+        name=topplot,
+        width=16.0cm,
+        height=4.9cm,
+        xmin=0, xmax=100,
+        ymin=0, ymax=1.18,
+        xlabel={\small Normalized Utterance Timeline ($\%$ of Duration)},
+        ylabel={\small Acoustic Envelope},
+        xlabel style={text=textdark, yshift=1pt},
+        ylabel style={text=textdark},
+        xtick={0, 20, 40, 60, 70, 80, 100},
+        xticklabels={0\%, 20\%, 40\%, 60\%, 70\%, 80\%, 100\%},
+        ytick={0.2, 0.6, 1.0},
+        yticklabels={Low, Mid, Peak},
+        tick label style={font=\sffamily\scriptsize, text=textmuted},
+        ymajorgrids=true,
+        grid style={dashed, draw=gridgray},
+        legend style={
+            font=\sffamily\scriptsize,
+            at={(0.5, 1.05)},
+            anchor=south,
+            legend columns=3,
+            draw=slateborder!70,
+            fill=white,
+            rounded corners=2pt,
+            /tikz/every even column/.append style={column sep=0.35cm}
+        }
+    ]
+        % Shaded trailing region (final 20-35%, illustrated at 70-100%)
+        \fill[orange!12] (axis cs:70,0) rectangle (axis cs:100,1.18);
+        \draw[t5gold, dashed, line width=1.0pt] (axis cs:70,0) -- (axis cs:70,1.18);
+
+        % Original speech RMS envelope (natural utterance-final subglottal pressure drop)
+        \addplot[issaiblue, line width=1.35pt, smooth] coordinates {
+            (0,0.08) (5,0.52) (11,0.88) (18,0.68) (25,0.92) (33,0.72)
+            (41,0.85) (48,0.62) (56,0.90) (63,0.74) (70,0.68)
+            (76,0.54) (82,0.44) (88,0.34) (94,0.23) (100,0.10)
+        };
+        \addlegendentry{Natural Speech Envelope}
+
+        % t1-preprocess (DRC): boosts quiet tail AND background noise floor
+        \addplot[slateborder!90!black, line width=1.1pt, densely dashed, smooth] coordinates {
+            (0,0.24) (5,0.62) (11,0.86) (18,0.76) (25,0.88) (33,0.78)
+            (41,0.84) (48,0.74) (56,0.87) (63,0.79) (70,0.76)
+            (76,0.68) (82,0.62) (88,0.55) (94,0.48) (100,0.34)
+        };
+        \addlegendentry{\texttt{t1-preprocess} (DRC: boosts tail + noise)}
+
+        % t1-tail-aug simulated respiratory decay (-3 to -8 dB ramp)
+        \addplot[postcorrred, line width=1.35pt, smooth] coordinates {
+            (70,0.68) (76,0.46) (82,0.31) (88,0.20) (94,0.12) (100,0.05)
+        };
+        \addlegendentry{\texttt{t1-tail-aug} Simulated Tail Decay ($-3$ to $-8\text{ dB}$)}
+
+        % Region labels (completely unobstructed now!)
+        \node[font=\sffamily\scriptsize\bfseries, text=issaiblue!85!black, fill=white, fill opacity=0.88, rounded corners=2pt, inner sep=2.5pt]
+            at (axis cs:35, 0.16) {Utterance Core (Roots \& Stems): Preserved Intact};
+        \node[font=\sffamily\scriptsize\bfseries, text=t5gold!90!black, align=center, fill=white, fill opacity=0.90, draw=t5gold!45, rounded corners=2pt, inner sep=2.5pt]
+            at (axis cs:85, 0.98) {Target Tail Window\\[-1pt]\scriptsize Final 20\%--35\% ($p = 0.8$)};
+        \node[font=\sffamily\tiny\itshape, text=textmuted, align=center]
+            at (axis cs:85, 0.70) {Turkish Suffixes\\(Case / Tense / Person)};
+    \end{axis}
+
+    % =========================================================
+    % THREE PERTURBATION CARDS (Generous vertical clearance below X-label)
+    % =========================================================
+    \node (card1) [
+        below=1.85cm of topplot.south west,
+        anchor=north west,
+        draw=issaiblue!70,
+        fill=blue!4,
+        line width=1.0pt,
+        rounded corners=4pt,
+        minimum width=4.9cm,
+        minimum height=3.45cm,
+        inner sep=6pt,
+        align=left
+    ] {};
+
+    \node[anchor=north west, font=\sffamily\footnotesize\bfseries, text=issaiblue!90!black]
+        at ($(card1.north west)+(0.15cm,-0.14cm)$) {(1) Tail Speed Perturbation};
+    \node[anchor=north west, font=\sffamily\scriptsize, text=textdark, text width=4.55cm, align=left]
+        at ($(card1.north west)+(0.15cm,-0.58cm)$) {
+            Accelerates trailing 20--35\% by \textbf{1.15$\times$--1.35$\times$} with a \textbf{40 ms linear cross-fade} at the splice boundary to prevent clicks.
+        };
+    \begin{scope}[shift={($(card1.south west)+(0.28cm,0.62cm)$)}]
+        \draw[slateborder, line width=0.5pt] (0,0) -- (4.3,0);
+        \draw[issaiblue, line width=0.9pt]
+            plot[domain=0:2.2, samples=45] (\x, {0.26*sin(540*\x)});
+        \fill[t5gold!25] (2.2,-0.30) rectangle (2.6,0.30);
+        \draw[t5gold, dashed, line width=0.7pt] (2.2,-0.30) -- (2.2,0.30) (2.6,-0.30) -- (2.6,0.30);
+        \draw[postcorrred, line width=0.9pt]
+            plot[domain=2.6:3.85, samples=55] (\x, {0.20*sin(980*\x)});
+        \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black] at (2.4, -0.43) {40 ms fade};
+        \node[font=\sffamily\tiny\bfseries, text=postcorrred] at (3.25, 0.37) {1.15--1.35$\times$ faster};
+    \end{scope}
+
+    % Card 2: Tail Energy Decay
+    \node (card2) [
+        right=0.65cm of card1,
+        draw=postcorrred!70,
+        fill=red!4,
+        line width=1.0pt,
+        rounded corners=4pt,
+        minimum width=4.9cm,
+        minimum height=3.45cm,
+        inner sep=6pt,
+        align=left
+    ] {};
+
+    \node[anchor=north west, font=\sffamily\footnotesize\bfseries, text=postcorrred!90!black]
+        at ($(card2.north west)+(0.15cm,-0.14cm)$) {(2) Tail Energy Decay};
+    \node[anchor=north west, font=\sffamily\scriptsize, text=textdark, text width=4.55cm, align=left]
+        at ($(card2.north west)+(0.15cm,-0.58cm)$) {
+            Applies a linear attenuation ramp of \textbf{$-$3 dB to $-$8 dB} across the tail, simulating subglottal drop and whispered final suffixes.
+        };
+    \begin{scope}[shift={($(card2.south west)+(0.32cm,0.32cm)$)}]
+        \draw[->, slateborder, line width=0.6pt] (0,0) -- (4.15,0) node[right, font=\tiny, text=textmuted] {$t$};
+        \draw[->, slateborder, line width=0.6pt] (0,0) -- (0,0.82) node[above, font=\tiny, text=textmuted] {Gain};
+        \draw[issaiblue, line width=1.0pt] (0,0.64) -- (2.05,0.64);
+        \draw[postcorrred, line width=1.15pt] (2.05,0.64) -- (3.95,0.18);
+        \draw[postcorrred!45, dashed, line width=0.8pt] (2.05,0.64) -- (3.95,0.40);
+        \fill[postcorrred!15] (2.05,0.64) -- (3.95,0.40) -- (3.95,0.18) -- cycle;
+        \node[font=\sffamily\tiny, text=issaiblue!85!black] at (1.02,0.76) {0 dB (Core)};
+        \node[font=\sffamily\tiny\bfseries, text=postcorrred] at (3.25,0.08) {$-$3 to $-$8 dB};
+    \end{scope}
+
+    % Card 3: Tail Spectrogram Masking
+    \node (card3) [
+        right=0.65cm of card2,
+        draw=cvgreen!80!black,
+        fill=green!4,
+        line width=1.0pt,
+        rounded corners=4pt,
+        minimum width=4.9cm,
+        minimum height=3.45cm,
+        inner sep=6pt,
+        align=left
+    ] {};
+
+    \node[anchor=north west, font=\sffamily\footnotesize\bfseries, text=cvgreen!75!black]
+        at ($(card3.north west)+(0.15cm,-0.14cm)$) {(3) Tail Spectrogram Masking};
+    \node[anchor=north west, font=\sffamily\scriptsize, text=textdark, text width=4.55cm, align=left]
+        at ($(card3.north west)+(0.15cm,-0.58cm)$) {
+            Concentrates time--frequency masks directly within the \textbf{trailing log-Mel frames}, forcing context-driven suffix recovery.
+        };
+    \begin{scope}[shift={($(card3.south west)+(0.32cm,0.34cm)$)}]
+        \fill[issaiblue!18] (0,0) rectangle (2.7,0.85);
+        \fill[orange!18] (2.7,0) rectangle (4.15,0.85);
+        \fill[issaiblue!45] (0.05,0.12) rectangle (2.65,0.24);
+        \fill[issaiblue!38] (0.05,0.38) rectangle (2.65,0.52);
+        \fill[issaiblue!28] (0.05,0.64) rectangle (2.65,0.74);
+        \fill[t5gold!50] (2.7,0.12) rectangle (4.1,0.22);
+        \fill[t5gold!42] (2.7,0.38) rectangle (4.1,0.50);
+        \fill[textdark!85] (3.05,0) rectangle (3.32,0.85);
+        \fill[textdark!85] (2.7,0.56) rectangle (4.15,0.72);
+        \draw[t5gold, dashed, line width=0.8pt] (2.7,0) -- (2.7,0.85);
+        \draw[slateborder!90!black, line width=0.6pt] (0,0) rectangle (4.15,0.85);
+        \node[font=\sffamily\tiny, text=textdark] at (1.35, -0.17) {Unmasked Core};
+        \node[font=\sffamily\tiny\bfseries, text=cvgreen!70!black] at (3.42, -0.17) {Tail Masks};
+    \end{scope}
+
+    % Connecting arrows cleanly BELOW the X-axis label
+    \coordinate (splitbar) at ($(topplot.south) + (0,-1.30cm)$);
+    \draw[t5gold!90!black, line width=1.15pt]
+        ($(topplot.south east) + (-2.20cm, -0.02cm)$) |- (splitbar);
+    \draw[->, issaiblue!85!black, line width=1.0pt] (splitbar) -| (card1.north);
+    \draw[->, postcorrred!85!black, line width=1.0pt] (splitbar) -| (card2.north);
+    \draw[->, cvgreen!75!black, line width=1.0pt] (splitbar) -| (card3.north);
+
+    % Pill label centered cleanly on the split bar (well below X-axis caption)
+    \node[font=\sffamily\scriptsize\bfseries, text=t5gold!90!black, fill=white, draw=t5gold!65, rounded corners=2.5pt, inner sep=2.5pt]
+        at (splitbar) {Online Tail Pipeline (\texttt{t1-tail-aug}, $p = 0.8$)};
+
+\end{tikzpicture}
+\end{document}

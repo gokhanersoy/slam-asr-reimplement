@@ -1,0 +1,224 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning, calc, decorations.pathreplacing}
+
+% Shared paper palette
+\definecolor{issaiblue}{RGB}{37, 99, 235}
+\definecolor{cvgreen}{RGB}{16, 185, 129}
+\definecolor{postcorrred}{RGB}{220, 38, 38}
+\definecolor{t5gold}{RGB}{217, 119, 6}
+\definecolor{slatecolor}{RGB}{100, 116, 139}
+\definecolor{gridgray}{RGB}{226, 232, 240}
+\definecolor{textdark}{RGB}{30, 41, 59}
+\definecolor{textmuted}{RGB}{71, 85, 105}
+
+\begin{document}
+\begin{tikzpicture}[font=\sffamily]
+
+    % =========================================================
+    % PANEL (a): Five Foundational Representation Axes on t0
+    % =========================================================
+    \begin{axis}[
+        name=panelA,
+        width=8.2cm,
+        height=6.3cm,
+        xbar,
+        bar width=11.5pt,
+        xmin=12.0, xmax=14.12,
+        ymin=-0.65, ymax=5.65,
+        xlabel={\footnotesize ISSAI\_TSC\_218 Test WER (\%) $\downarrow$},
+        xlabel style={text=textdark},
+        title={\small\textbf{(a) Five Representation Axes Built on \texttt{t0} (Frozen LLM)}},
+        title style={text=textdark, yshift=2pt},
+        ytick={0, 1, 2, 3, 4, 5},
+        yticklabels={
+            {\textbf{\texttt{t1-ng}} (N-Gram)},
+            {\textbf{\texttt{t1-ta}} (Temporal / TSN)},
+            {\texttt{t1-pa} (Phoneme / BLT)},
+            {\texttt{t1-sa} (Spectral / SE)},
+            {\texttt{t0} (Linear Baseline)},
+            {\texttt{t1-ma} (Morpheme / BPE)}
+        },
+        yticklabel style={font=\sffamily\scriptsize, text=textdark},
+        xtick={12.0, 12.5, 13.0, 13.5, 14.0},
+        xticklabel style={font=\sffamily\scriptsize, text=textmuted},
+        xmajorgrids=true,
+        grid style={dashed, draw=gridgray},
+        axis on top=false
+    ]
+        % Subtle highlight band behind the two winning axes (t1-ng & t1-ta)
+        \fill[green!7] (axis cs:12.0, -0.52) rectangle (axis cs:14.12, 1.52);
+
+        % Baseline vertical reference line at t0 = 13.22%
+        \draw[slatecolor, dashed, line width=1.0pt] (axis cs:13.22, -0.65) -- (axis cs:13.22, 5.65);
+
+        % Winning axes (t1-ng, t1-ta) — bar shift=0pt aligns directly on yticks!
+        \addplot[bar shift=0pt, fill=issaiblue!82, draw=issaiblue!95, line width=0.75pt] coordinates {
+            (12.49, 0)
+            (12.56, 1)
+        };
+        % Modest / neutral axes (t1-pa, t1-sa)
+        \addplot[bar shift=0pt, fill=issaiblue!32, draw=issaiblue!65, line width=0.75pt] coordinates {
+            (13.05, 2)
+            (13.19, 3)
+        };
+        % Baseline t0
+        \addplot[bar shift=0pt, fill=slatecolor!45, draw=slatecolor!85, line width=0.75pt] coordinates {
+            (13.22, 4)
+        };
+        % Regression (t1-ma)
+        \addplot[bar shift=0pt, fill=postcorrred!55, draw=postcorrred!85, line width=0.75pt] coordinates {
+            (13.28, 5)
+        };
+
+        % Explicit value + delta annotations
+        \node[anchor=west, font=\sffamily\scriptsize\bfseries, text=issaiblue!90!black] at (axis cs:12.53, 0) {12.49\% ($-$0.73)};
+        \node[anchor=west, font=\sffamily\scriptsize\bfseries, text=issaiblue!90!black] at (axis cs:12.60, 1) {12.56\% ($-$0.66)};
+        \node[anchor=west, font=\sffamily\scriptsize, text=textdark] at (axis cs:13.09, 2) {13.05\% ($-$0.17)};
+        \node[anchor=west, font=\sffamily\scriptsize, text=textmuted] at (axis cs:13.23, 3) {13.19\% ($-$0.03)};
+        \node[anchor=west, font=\sffamily\scriptsize\bfseries, text=slatecolor!90!black] at (axis cs:13.26, 4) {13.22\% (Ref.)};
+        \node[anchor=west, font=\sffamily\scriptsize, text=postcorrred!90!black] at (axis cs:13.32, 5) {13.28\% ($+$0.06)};
+
+        % Clean badge on the right side of the highlighted green band
+        \node[anchor=east, font=\sffamily\tiny\bfseries, text=cvgreen!75!black, fill=white, draw=cvgreen!65, rounded corners=2pt, inner sep=2pt, align=center]
+            at (axis cs:14.07, 0.50) {Selected for\\Fusion (\texttt{t2})};
+    \end{axis}
+
+    % =========================================================
+    % PANEL (b): Cumulative Architectural Trajectory (t0 -> t5)
+    % =========================================================
+    \begin{axis}[
+        name=panelB,
+        at={($(panelA.east)+(1.95cm,0)$)},
+        anchor=west,
+        width=8.2cm,
+        height=6.3cm,
+        xmin=-0.45, xmax=6.45,
+        ymin=11.0, ymax=13.75,
+        ylabel={\footnotesize ISSAI Test WER (\%) $\downarrow$},
+        ylabel style={text=issaiblue!90!black},
+        title={\small\textbf{(b) Cumulative Trajectory from \texttt{t0} to Unified \texttt{t5}}},
+        title style={text=textdark, yshift=2pt},
+        xtick={0, 1, 2, 3, 4, 5, 6},
+        xticklabels={
+            \texttt{t0},
+            \texttt{t1-ta},
+            \texttt{t1-ng},
+            \texttt{t2-ng-ta},
+            \texttt{t3-ctx},
+            \texttt{t4-lora},
+            \textbf{\texttt{t5}}
+        },
+        xticklabel style={font=\sffamily\scriptsize, text=textdark, rotate=25, anchor=east},
+        ytick={11.0, 11.5, 12.0, 12.5, 13.0, 13.5},
+        yticklabel style={font=\sffamily\scriptsize, text=issaiblue!85!black},
+        ymajorgrids=true,
+        grid style={dashed, draw=gridgray},
+        axis y line*=left
+    ]
+        % Regime shading: Frozen LLM vs LoRA Adapted
+        \fill[blue!4] (axis cs:-0.45, 11.0) rectangle (axis cs:4.5, 13.75);
+        \fill[orange!6] (axis cs:4.5, 11.0) rectangle (axis cs:6.45, 13.75);
+        \draw[t5gold!80, dashed, line width=0.9pt] (axis cs:4.5, 11.0) -- (axis cs:4.5, 13.75);
+
+        % Regime labels
+        \node[font=\sffamily\tiny\bfseries, text=issaiblue!85!black, fill=white, fill opacity=0.90, rounded corners=2pt, inner sep=2pt]
+            at (axis cs:2.0, 13.57) {Frozen LLM (Projector-Only: $-$0.95\% WER)};
+        \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black, fill=white, fill opacity=0.90, rounded corners=2pt, inner sep=2pt]
+            at (axis cs:5.48, 13.57) {LoRA + TailAug};
+
+        % WER line
+        \addplot[
+            issaiblue,
+            line width=1.45pt,
+            mark=*,
+            mark size=2.4pt,
+            mark options={fill=white, line width=1.2pt}
+        ] coordinates {
+            (0, 13.22)
+            (1, 12.56)
+            (2, 12.49)
+            (3, 12.36)
+            (4, 12.27)
+            (5, 11.53)
+            (6, 11.43)
+        };
+
+        % Highlight t5 point with crisp gold pentagon
+        \addplot[only marks, mark=pentagon*, mark size=3.8pt, color=t5gold!95!black, draw=textdark, line width=0.6pt]
+            coordinates {(6, 11.43)};
+
+        % WER value labels (carefully nudged to avoid any overlap)
+        \node[above=3pt, font=\sffamily\tiny\bfseries, text=issaiblue!90!black] at (axis cs:0, 13.22) {13.22};
+        \node[above=3pt, font=\sffamily\tiny\bfseries, text=issaiblue!90!black] at (axis cs:1, 12.56) {12.56};
+        \node[above=7pt, font=\sffamily\tiny\bfseries, text=issaiblue!90!black] at (axis cs:2, 12.49) {12.49};
+        \node[above=3pt, font=\sffamily\tiny\bfseries, text=issaiblue!90!black] at (axis cs:3, 12.36) {12.36};
+        \node[above=3pt, font=\sffamily\tiny\bfseries, text=issaiblue!90!black] at (axis cs:4, 12.27) {12.27};
+        \node[above right=2pt and 0pt, font=\sffamily\tiny\bfseries, text=issaiblue!90!black] at (axis cs:5, 11.53) {11.53};
+        \node[below=5pt, font=\sffamily\scriptsize\bfseries, text=t5gold!90!black] at (axis cs:6, 11.43) {11.43};
+
+        % Total gain badge
+        \node[anchor=south west, font=\sffamily\tiny\bfseries, text=textdark, fill=white, draw=slatecolor!60, rounded corners=2pt, inner sep=2.2pt]
+            at (axis cs:-0.30, 11.12) {Total Gain: $-$1.79\% WER / $-$0.67\% CER};
+    \end{axis}
+
+    % Secondary Y-axis for CER on Panel (b)
+    \begin{axis}[
+        at={(panelB.south west)},
+        anchor=south west,
+        width=8.2cm,
+        height=6.3cm,
+        xmin=-0.45, xmax=6.45,
+        ymin=3.05, ymax=4.15,
+        ylabel={\footnotesize ISSAI Test CER (\%) $\downarrow$},
+        ylabel style={text=cvgreen!80!black},
+        axis y line*=right,
+        axis x line=none,
+        ytick={3.1, 3.3, 3.5, 3.7, 3.9, 4.1},
+        yticklabel style={font=\sffamily\scriptsize, text=cvgreen!80!black},
+        legend style={
+            font=\sffamily\scriptsize,
+            at={(0.02,0.18)},
+            anchor=south west,
+            draw=gridgray,
+            fill=white,
+            fill opacity=0.94,
+            rounded corners=2pt
+        }
+    ]
+        \addlegendimage{issaiblue, line width=1.4pt, mark=*, mark size=2.2pt, mark options={fill=white}}
+        \addlegendentry{WER (\%)}
+
+        \addplot[
+            cvgreen!85!black,
+            line width=1.25pt,
+            densely dashed,
+            mark=square*,
+            mark size=2.0pt,
+            mark options={fill=white, line width=1.0pt}
+        ] coordinates {
+            (0, 3.88)
+            (1, 3.60)
+            (2, 3.68)
+            (3, 3.55)
+            (4, 3.46)
+            (5, 3.25)
+            (6, 3.21)
+        };
+        \addlegendentry{CER (\%)}
+
+        \node[below=3pt, font=\sffamily\tiny, text=cvgreen!75!black] at (axis cs:0, 3.88) {3.88};
+        \node[below=3pt, font=\sffamily\tiny, text=cvgreen!75!black] at (axis cs:1, 3.60) {3.60};
+        \node[below=5pt, font=\sffamily\tiny, text=cvgreen!75!black] at (axis cs:2, 3.68) {3.68};
+        \node[below=3pt, font=\sffamily\tiny, text=cvgreen!75!black] at (axis cs:3, 3.55) {3.55};
+        \node[below=3pt, font=\sffamily\tiny, text=cvgreen!75!black] at (axis cs:4, 3.46) {3.46};
+        \node[below=3pt, font=\sffamily\tiny, text=cvgreen!75!black] at (axis cs:5, 3.25) {3.25};
+        \node[above=5pt, font=\sffamily\tiny\bfseries, text=cvgreen!75!black] at (axis cs:6, 3.21) {3.21};
+    \end{axis}
+
+\end{tikzpicture}
+\end{document}

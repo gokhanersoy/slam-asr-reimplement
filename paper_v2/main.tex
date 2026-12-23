@@ -1,0 +1,487 @@
+\documentclass[10pt,twocolumn,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{microtype}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{abstract}
+\usepackage{caption}
+\captionsetup{font=footnotesize,labelfont=bf,skip=5pt}
+\usepackage{xcolor}
+
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\parskip}{3.5pt plus 1pt minus 0.5pt}
+\raggedbottom
+\newcommand{\runinhead}[1]{\par\addvspace{6pt plus 2pt minus 2pt}\noindent\textbf{#1}}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\title{\textbf{Bridging Speech Foundation Encoders and Large Language Models for Turkish Speech Recognition: A Comprehensive Study on Projector Expressivity, Boundary Augmentation, and LoRA Fine-Tuning}}
+
+\author{
+    \textbf{G{\"o}khan Ersoy}$^{1,2}$ \qquad \textbf{Necaattin Bar{\i}\c{s}{\c{c}}{\i}}$^{1}$ \\[0.4em]
+    {\small $^{1}$Department of Computer Engineering, Faculty of Technology, Gazi University, Ankara, T{\"u}rkiye} \\
+    {\small $^{2}$Social Sciences University of Ankara, Ankara, T{\"u}rkiye} \\[0.3em]
+    {\footnotesize \texttt{gokhan.ersoy1@gazi.edu.tr} \ (ORCID: \href{https://orcid.org/0000-0002-8759-554X}{0000-0002-8759-554X})} \\
+    {\footnotesize \texttt{nbarisci@gazi.edu.tr} \ (ORCID: \href{https://orcid.org/0000-0002-8762-5091}{0000-0002-8762-5091})}
+}
+
+\date{December 17, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Connecting a frozen speech encoder to a Large Language Model (LLM) through a single linear layer works well for English Automatic Speech Recognition (ASR). Whether the same minimal setup holds for agglutinative languages remains unclear. In Turkish, long suffix chains and vowel harmony place heavy grammatical load on word endings, where linear projectors lose acoustic detail. We test this assumption across 17 model configurations on the 218.2-hour ISSAI\_TSC\_218 corpus and run a full $3 \times 3$ in-domain and zero-shot cross-corpus evaluation across ISSAI\_TSC\_218, Mozilla Common Voice Turkish (CV-TR), and METU 1.0. Under a frozen Qwen2.5-7B-Instruct backbone, replacing the linear layer with a 4-stage multi-branch hybrid projector lowers Word Error Rate (WER) from 13.22\% to 12.27\%. Adding Low-Rank Adaptation (LoRA) and Utterance-Final Tail-Augmentation, an online perturbation targeting trailing suffix windows, produces our unified model (\texttt{t5-ng-ta-ctx-tail-aug-lora}). On ISSAI\_TSC\_218, it reaches 11.43\% WER and 3.21\% CER, improving on fine-tuned Whisper-Large-v3 by 3.46 percentage points. Evaluated zero-shot, the same ISSAI-trained model reaches 12.75\% WER (3.17\% CER) on CV-TR (11,874 utterances) and 15.52\% raw / 14.46\% clean WER (2.29\% CER) on METU 1.0 (4,769 utterances). When trained in-domain on each corpus separately without any external language model, \texttt{t5} achieves 8.38\% WER (2.57\% CER) on speaker-disjoint METU 1.0 and 13.41\% WER (3.81\% CER) on CV-TR. Across all three benchmarks, ISSAI-trained \texttt{t5} yields the lowest macro-average error (12.88\% WER, 2.89\% CER) and beats in-domain CV-TR training on the CV-TR test set.
+\end{abstract}
+
+\vspace{0.5em}
+\noindent\textbf{Keywords:} Automatic Speech Recognition, Turkish ASR, Speech-Language Models, Multimodal LLMs, Modality Alignment Projectors, LoRA Adaptation, Cross-Corpus Generalization, Agglutinative Languages.
+
+\section{Introduction}
+\label{sec:introduction}
+
+Automatic Speech Recognition (ASR) has moved steadily away from classic hybrid pipelines and standalone Sequence-to-Sequence (Seq2Seq) models. Architectures such as Connectionist Temporal Classification (CTC) \cite{graves2006connectionist}, Listen, Attend and Spell (LAS) \cite{chan2016listen}, and Conformer Transducers \cite{gulati2020conformer} are now often replaced by speech foundation models like OpenAI Whisper \cite{radford2023robust} and Multimodal Large Language Models (MLLMs) \cite{ma2024embarrassingly, tang2024salmonn, chu2023qwen, rubenstein2023audiopalm, fathullah2024prompting}. Pairing a pretrained speech encoder with a decoder-only LLM reframes transcription as mapping continuous acoustic frames directly into natural text. In this setting, Ma et al. \cite{ma2024embarrassingly} proposed a minimal recipe called SLAM-ASR. They kept both the encoder and LLM frozen, trained only a lightweight linear projector, and still beat dedicated ASR models on English LibriSpeech \cite{panayotov2015librispeech}.
+
+Whether that linear-only recipe transfers beyond English is still an open question. Turkish, spoken by over 80 million people, is an agglutinative language with very different structural demands \cite{oflazer1994two}. Speakers stack multiple grammatical suffixes onto a single root, as in \textit{``\c{c}\"opl\"uklerimizdekilerinkindenmi\c{s}''} (``apparently it belonged to the one among those in our garbage dumps''). Even a modest vocabulary produces vast numbers of valid surface forms, which raises Out-Of-Vocabulary (OOV) rates and fragments words inside subword tokenizers \cite{sennrich2016neural, kudo2018sentencepiece}. Four-way vowel harmony, consonant devoicing, and assimilation also change how suffixes sound depending on the stem. Because tense, case, negation, and person markers sit at the end of words and clauses, slight acoustic blur or breath drop near the end of an utterance frequently corrupts whole words.
+
+Recent Turkish ASR work splits along two lines, each facing a clear bottleneck. One line adapts Whisper-Large-v3 \cite{radford2023robust} on ISSAI\_TSC\_218 \cite{mussakhojayeva2023multilingual}. Oyucu et al. \cite{oyucu2026optimizing} froze the encoder and applied LoRA plus 8-bit integer (INT8) quantization to the decoder, reaching real-time Central Processing Unit (CPU) decoding. Even so, Whisper's 1.55B multilingual decoder has limited Turkish language capacity and plateaus at 14.89\% WER. The second line trains custom Convolutional Neural Network (CNN), Bidirectional Long Short-Term Memory (BiLSTM), Gated Recurrent Unit (GRU), and Transformer hybrids from scratch. G{\"o}rmez \cite{gormez2024customized} lowered ISSAI\_TSC\_218 WER from 11.50\% to 8.40\% by adding the rule-based Zemberek language model \cite{akin2007zemberek}. Yet Zemberek relies on local $n$-gram counts and morphological rules, so it cannot catch acoustic errors that happen to yield valid dictionary words in the wrong context, such as turning \textit{``Ama sadece bu b\"ol\"umde dinleyicileri ald\i k''} (``But we only took listeners in this episode'') into \textit{``Ama sadece bu b\"ol\"umde dinde i\c{c}leri ald\i k''} (``But we only took insides in religion in this episode''). G{\"o}rmez explicitly noted that further progress requires deep language models sensitive to sentence meaning.
+
+In this study, we test modular speech-LLM alignment \cite{ma2024embarrassingly} on Turkish using Whisper-Large-v3 and Qwen2.5-7B-Instruct \cite{qwen2024qwen25} across 17 controlled ablations on ISSAI\_TSC\_218. Our findings make four main contributions:
+\begin{itemize}
+    \item We test five single-axis projector inductive biases under a frozen LLM and show that a linear layer (\texttt{t0}, 13.22\% WER) leaves nearly a full point of accuracy on the table. A 4-stage multi-branch hybrid projector (\texttt{t3-ng-ta-ctx}) lowers WER to 12.27\% with all LLM weights untouched.
+    \item We show that pairing this projector with parameter-efficient LoRA adaptation ($r=16, \alpha=32$) moves performance below 12\% WER without external lexicons or rule-based rescorers. We also verify that static lexicon post-correction \cite{arslan2020turkce} harms both in-domain accuracy and cross-corpus transfer.
+    \item We introduce \emph{Utterance-Final Tail-Augmentation}, an online boundary perturbation grounded in Turkish prosodic compression and suffix lenition. Perturbing only the final 20\%--35\% of each training utterance outperforms global augmentations and improves character accuracy and cross-domain transfer.
+    \item We run a full $3 \times 3$ in-domain and zero-shot cross-corpus evaluation of our unified model (\texttt{t5-ng-ta-ctx-tail-aug-lora}) across ISSAI\_TSC\_218, CV-TR (11,874 test utterances), and METU 1.0 (4,769 utterances; 118-speaker clean disjoint split). The matrix exposes a sharp asymmetry between noisy-to-clean and clean-to-noisy transfer and shows that \texttt{t5} surpasses Zemberek-augmented hybrids on speaker-disjoint METU 1.0 without an external LM.
+\end{itemize}
+
+Section \ref{sec:related_work} covers related work in speech foundation models, speech-LLMs, and Turkish ASR. Section \ref{sec:methodology} defines the projector architectures, Tail-Augmentation, and LoRA setup. Section \ref{sec:experiments} lists datasets, splits, and training details. Section \ref{sec:results} reports the 17 ablations and the $3 \times 3$ transfer matrix. Section \ref{sec:discussion} compares our results with prior benchmarks, analyzes hardware cost, and lists six limitations. Section \ref{sec:conclusion} concludes the paper.
+
+\section{Related Work}
+\label{sec:related_work}
+
+Self-supervised speech encoders changed acoustic modeling by learning transferable representations from raw audio. Contrastive models like wav2vec 2.0 \cite{baevski2020wav2vec}, multilingual XLSR \cite{conneau2021unsupervised}, and masked-prediction backbones such as HuBERT \cite{hsu2021hubert} and WavLM \cite{chen2022wavlm} all transfer well across languages. Alongside them, OpenAI Whisper \cite{radford2023robust} trained encoder-decoder transformers on 680,000 hours (v1/v2) and roughly 5 million hours (Large-v3) of weakly supervised multilingual speech. Although Whisper transcribes 99 languages zero-shot, its default accuracy on agglutinative languages lags behind English; on Turkish, Whisper-Large-v3 starts at 18.81\% zero-shot WER \cite{oyucu2026optimizing}.
+
+To bring the linguistic knowledge of modern LLMs such as LLaMA \cite{touvron2023llama, dubey2024llama3} and Qwen2.5 \cite{qwen2024qwen25} into ASR, recent work links pretrained audio encoders directly to decoder-only LLMs. Early systems relied on multi-stage interfaces: SpeechGPT \cite{zhang2023speechgpt} mapped speech to discrete acoustic units, while SALMONN \cite{tang2024salmonn}, Qwen-Audio \cite{chu2023qwen}, AudioPaLM \cite{rubenstein2023audiopalm}, and prompt-based decoders \cite{fathullah2024prompting} used window-level Q-Formers or multi-task instruction tuning. Ma et al. \cite{ma2024embarrassingly} took the opposite view in SLAM-ASR. Downsampling encoder frames by $k=5$ and passing them through a simple linear layer into a frozen Vicuna-7B or LLaMA-2 decoder matched or beat Conformer transducers and Whisper on LibriSpeech. Because SLAM-ASR evaluated only English, its behavior on morphologically dense languages remained untested.
+
+Turkish ASR work was long constrained by small corpora such as the Middle East Technical University (METU) Microphone Speech v 1.0 dataset (5.55 h) \cite{salor2002developing, gormez2024customized}. Mussakhojayeva et al. \cite{mussakhojayeva2023multilingual} changed that landscape with ISSAI\_TSC\_218, the first large open-source Turkish benchmark. On ISSAI\_TSC\_218, G{\"o}rmez \cite{gormez2024customized} paired a custom CNN, Recurrent Neural Network (RNN), and Transformer hybrid with the Zemberek morphological language model (LM) \cite{akin2007zemberek} to reach 8.40\% utterance-level WER, though rule-based rescoring left semantic blind spots. Earlier, Arslan \cite{arslan2020turkce} explored lexicon-guided output post-correction using Normalized Levenshtein distance to repair phonetic and spelling errors. More recently, Oyucu et al. \cite{oyucu2026optimizing} applied parameter-efficient fine-tuning (PEFT) \cite{houlsby2019parameter} to Whisper-Large-v3, freezing the encoder and adapting the decoder via 4-bit NormalFloat (NF4) LoRA \cite{hu2022lora} and CTranslate2 INT8 quantization to reach 14.89\% WER with real-time CPU inference. On CV-TR, Polat et al. \cite{polat2024implementation} and Ta\c{s}ar et al. \cite{tasar2024transformer} also evaluated LoRA on Whisper and Wav2Vec2, reporting WERs between 8.16\% and 23.0\% across different splits.
+
+Our study connects these threads directly. We replace Whisper's 1.55B decoder with Qwen2.5-7B-Instruct \cite{qwen2024qwen25}, drop external morphological parsers in favor of end-to-end multimodal alignment, test structured projectors tailored to Turkish, and extend utterance-wide augmentations like global speed perturbation \cite{ko2015audio} and SpecAugment \cite{park2019specaugment} with boundary-focused tail perturbations.
+
+\section{Methodology and Architecture}
+\label{sec:methodology}
+
+We build a modular speech-LLM pipeline that keeps the Whisper-Large-v3 encoder frozen and explores projector topologies, boundary data augmentations, and LoRA adaptation on Qwen2.5-7B-Instruct (Figure \ref{fig:overall_architecture}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig_t5_architecture.pdf}
+\caption{Unified end-to-end architecture of the proposed Turkish speech-LLM model (\texttt{t5-ng-ta-ctx-tail-aug-lora}). \textbf{Tier 1:} Raw 16 kHz waveforms undergo online Utterance-Final Tail-Augmentation during training (bypassed during validation/test) before 128-bin Log-Mel extraction and frozen Whisper-Large-v3 encoding (50 Hz, $d_{\text{enc}} = 1280$). \textbf{Tier 2:} The trainable 4-stage multi-branch hybrid projector (37.56M parameters) applies multi-order acoustic N-gram convolutions ($K \in \{1,3,5,9\}$), segmental temporal attention downsampling ($k=5$, $50\text{ Hz} \to 10\text{ Hz}$, $d=7680$), three parallel contextual pathways (2-layer BiGRU, 4-head dual-scale split-heads MHSA, and residual skip), and a fusion MLP ($1536 \to 2048 \to 3584$). \textbf{Tier 3:} Projected speech embeddings $E^S$ are concatenated with Turkish instruction prompt embeddings and decoded by a frozen 28-layer Qwen2.5-7B-Instruct backbone adapted via PEFT LoRA ($W_q, W_k, W_v, W_o$, $r=16, \alpha=32$; 10.09M parameters; 47.66M total trainable = 0.57\% of the 8.30B combined model).}
+\label{fig:overall_architecture}
+\end{figure*}
+
+\subsection{Base MLLM Formulation}
+
+Following Ma et al. \cite{ma2024embarrassingly}, an input waveform $X^S$ first passes through a frozen speech encoder $f_{\text{enc}}$ to produce frame-level features $H^S \in \mathbb{R}^{T \times d_{\text{enc}}}$:
+\begin{equation}
+H^S = f_{\text{enc}}(X^S) = [h_1^S, h_2^S, \dots, h_T^S]
+\end{equation}
+Whisper extracts 100 Hz log-Mel spectrograms (25 ms window, 10 ms stride), and its strided convolutional stem downsamples them to $T$ frames at 50 Hz (20 ms per frame) with $d_{\text{enc}} = 1280$. To shorten the sequence before LLM decoding, we group every $k=5$ consecutive frames into 10 Hz acoustic tokens $Z^S \in \mathbb{R}^{N \times (k \cdot d_{\text{enc}})}$ ($d = 6400$, $N = \lfloor T / k \rfloor$):
+\begin{equation}
+z_i^S = h_{k \cdot i}^S \oplus h_{k \cdot i + 1}^S \oplus \dots \oplus h_{k \cdot i + k - 1}^S, \quad i \in [1, N]
+\end{equation}
+In our temporal-attention projectors, appending a learned intra-window centroid alongside the $k=5$ frames widens $Z^S$ to $(k+1) \cdot d_{\text{enc}} = 7680$ (Figure \ref{fig:overall_architecture}). A trainable projector $g_{\phi}$ then maps $Z^S$ into the 28-layer Qwen2.5-7B-Instruct embedding space ($d_{\text{llm}} = 3584$ \cite{qwen2024qwen25}):
+\begin{equation}
+E^S = g_{\phi}(Z^S) \in \mathbb{R}^{N \times d_{\text{llm}}}
+\end{equation}
+
+We concatenate the projected speech embeddings $E^S$ with Turkish instruction prompt embeddings $E^P$ and target text embeddings $E^T$:
+\begin{equation}
+\text{Input} = \text{Concat}\big(E^P_{\text{prefix}}, E^S, E^P_{\text{suffix}}, E^T\big)
+\end{equation}
+The encoder $f_{\text{enc}}$ stays frozen throughout training. Autoregressive cross-entropy loss is computed only on the transcript tokens $E^T$:
+\begin{equation}
+\mathcal{L}_{\text{ASR}}(\theta, \phi) = - \sum_{j=1}^{M} \log P\big(y_j \mid y_{<j}, E^S, E^P; \theta, \phi\big)
+\end{equation}
+where $\phi$ denotes projector weights and $\theta$ denotes optional LoRA parameters on the LLM.
+
+\runinhead{Why Start with Projector-Only Alignment:} Training only $g_{\phi}$ while keeping both encoder and LLM frozen ($\theta = \theta_0$) has clear practical benefits. Because no LLM weights change, the model avoids catastrophic forgetting and keeps its original instruction-following skills intact. A single shared LLM instance can also serve Turkish ASR by swapping in a compact projector checkpoint of a few tens of megabytes. Skipping gradients on billions of frozen parameters lowers memory use, supports 4-bit NF4 quantization on single-GPU setups, and reduces overfitting on medium-sized datasets. Just as important, freezing the LLM across our first twelve runs lets us measure projector inductive biases cleanly before adding language model adaptation.
+
+\subsection{Projector Variants, Boundary Augmentation, and Adaptation}
+
+We test 17 configurations spanning linear and MLP baselines, five single-axis attention projectors, multi-branch hybrid context projectors, acoustic preprocessing, online augmentations, lexicon post-correction, and LoRA adaptation.
+
+\runinhead{Linear and 2-Layer MLP Baselines (\texttt{t0}, \texttt{t1-mlp-lora}):} Matching SLAM-ASR \cite{ma2024embarrassingly}, \texttt{t0} concatenates $k=5$ consecutive frames ($50\text{ Hz} \to 10\text{ Hz}$) and applies one linear layer:
+\begin{equation}
+E^S = W_{\text{proj}} \cdot Z^S + b_{\text{proj}}
+\end{equation}
+with $W_{\text{proj}} \in \mathbb{R}^{(k \cdot d_{\text{enc}}) \times d_{\text{llm}}}$. To test whether raw non-linear depth alone explains performance gains, we also build a 2-layer MLP (\texttt{t1-mlp-lora}):
+\begin{equation}
+E^S = W_2 \cdot \text{ReLU}\big(W_1 \cdot Z^S + b_1\big) + b_2
+\end{equation}
+where $W_1 \in \mathbb{R}^{(k \cdot d_{\text{enc}}) \times d_{\text{hidden}}}$, $W_2 \in \mathbb{R}^{d_{\text{hidden}} \times d_{\text{llm}}}$, and $d_{\text{hidden}} = 2048$, mirroring Ma et al. \cite{ma2024embarrassingly}.
+
+\runinhead{Five Single-Axis Projectors Built on \texttt{t0} (\texttt{t1-ta}, \texttt{t1-sa}, \texttt{t1-pa}, \texttt{t1-ma}, \texttt{t1-ng}):} Starting from \texttt{t0} under a frozen LLM, we test five distinct architectural priors targeting time, frequency, phonemes, morphemes, and local co-articulation:
+\begin{enumerate}
+    \item \textbf{Temporal Attention (\texttt{t1-ta}):} Uniform $k=5$ concatenation can blur short 40--60 ms Turkish suffixes (such as \textit{-m} in \textit{``gel-di-m''}) and plosives. Inspired by Temporal Segment Networks (TSN) \cite{wang2016temporal}, \texttt{t1-ta} computes an attention-weighted centroid ($s = v^\top \tanh(W x + b)$) inside each 5-frame window and concatenates it with the raw frames ($(k+1)\cdot d_{\text{enc}}$). After linear projection to $\mathbb{R}^{d_{\text{llm}}}$, a 4-head pre-LayerNorm temporal self-attention block models longer phonotactic and vowel-harmony dependencies.
+    \item \textbf{Spectral Attention (\texttt{t1-sa}):} Turkish vowel harmony depends on formant trajectories ($F_1, F_2, F_3$). Here we split the 1280-dimensional Whisper features into 16 subbands of 80 dimensions, apply cross-subband self-attention to link fundamental frequency ($F_0$) and formant structure, and add a Squeeze-and-Excitation (SE) gate \cite{hu2018squeeze} to suppress stationary background noise.
+    \item \textbf{Phoneme Attention (\texttt{t1-pa}):} Motivated by Turkish's near-phonemic spelling and tokenizer-free byte patching in Byte Latent Transformers (BLT) \cite{pagnoni2024byte}, \texttt{t1-pa} introduces a learnable bank of phonetic prototypes $C_{\text{phone}} \in \mathbb{R}^{N_p \times d_{\text{enc}}}$. Multi-head cross-attention aligns acoustic frames to these prototypes, followed by temporal phonotactic self-attention.
+    \item \textbf{Morpheme Attention (\texttt{t1-ma}):} Statistical subword tokenizers like Byte Pair Encoding (BPE) \cite{sennrich2016neural} often split Turkish words by frequency rather than morpheme boundaries (breaking \textit{``ev-ler-i-miz-den''} arbitrarily). To counter this, \texttt{t1-ma} uses parallel 1D depthwise convolutions with kernels $\{3, 5, 11\}$ matching short inflectional affixes ($\approx 60\text{ ms}$), derivational suffixes ($\approx 100\text{ ms}$), and roots ($\approx 220\text{ ms}$), followed by cross-attention over 128 learnable morphological category slots and 4-head inter-morphemic self-attention.
+    \item \textbf{Multi-Order Acoustic N-Gram Attention (\texttt{t1-ng}):} To model local co-articulation and assimilation directly in feature space, \texttt{t1-ng} runs four parallel depthwise 1D convolutions \cite{chollet2017xception, kriman2020quartznet} with kernels $K \in \{1, 3, 5, 9\}$ (spanning $\approx 20\text{ ms}$ unigrams up to $\approx 180\text{ ms}$ 5-gram units). A softmax gate $\alpha = \text{softmax}(W_g H^S)$ dynamically weights the branches:
+    {\small
+    \begin{equation}
+    H_{\text{ng}} = \text{LN}\!\left(H^S + \gamma W_f \sum_{m} \alpha_m \odot B_m(H^S)\right)
+    \end{equation}
+    \begin{equation}
+    E^S = \text{WinMHSA}_{W=5}\!\big(\text{Linear}(\text{Downsample}_k(H_{\text{ng}}))\big)
+    \end{equation}}
+    Here $\text{LN}$ is LayerNorm, $B_m$ is the $m$-th convolution branch, and $\text{WinMHSA}_{W=5}$ runs sliding-window self-attention across $W=5$ compressed tokens ($\approx 500\text{ ms}$).
+\end{enumerate}
+
+\runinhead{NGram-Temporal Hybrid (\texttt{t2-ng-ta}):} Because \texttt{t1-ng} and \texttt{t1-ta} delivered the two largest gains among the five single-axis designs, \texttt{t2-ng-ta} stacks Stage 1 multi-order N-Gram convolutions directly ahead of segmental intra-window temporal pooling ($k=5$) and 4-head dual-scale (local-global) self-attention.
+
+\runinhead{4-Stage Multi-Branch Hybrid Context Projector (\texttt{t3-ng-ta-ctx}):} Drawing on the parallel CNN--RNN--Transformer architecture of G{\"o}rmez \cite{gormez2024customized}, \texttt{t3} expands \texttt{t2-ng-ta} into a 4-stage projector (Figure \ref{fig:overall_architecture}, Tier 2; 37.56M parameters). Stage 1 applies the softmax-gated multi-order depthwise convolutions ($K \in \{1, 3, 5, 9\}$ \cite{chollet2017xception, kriman2020quartznet}). Stage 2 downsamples from 50 Hz to 10 Hz ($k=5$) via segmental temporal attention pooling, producing $Z^S \in \mathbb{R}^{N \times 7680}$. Stage 3 routes $Z^S$ through three parallel 512-dimensional context branches: a 2-layer Bidirectional GRU (256 units per direction $\to 512$, LayerNorm, GELU) for continuous sequential memory; a dual-scale split-heads MHSA block \cite{vaswani2017attention} ($7680 \to 512$, 2 local heads with $W=5 \approx 500\text{ ms}$ and 2 global heads, gated residual, GELU FFN); and a direct residual projection ($7680 \to 512$, LayerNorm, GELU) that preserves raw acoustic features and gradient flow. Stage 4 concatenates all three outputs ($\mathbb{R}^{N \times 1536}$), applies LayerNorm, and maps to $d_{\text{llm}} = 3584$ through a two-layer GELU MLP ($1536 \to 2048 \to 3584$).
+
+\runinhead{Decoupled Lexicon Post-Correction (\texttt{t4-ng-ta-ctx-postcorr}):} To test whether rule-based Turkish post-processing still helps an MLLM, \texttt{t4} applies Arslan's \cite{arslan2020turkce} lexicon-guided corrector to hypotheses from \texttt{t3-ng-ta-ctx}. Out-of-vocabulary tokens are matched against the 179,258-utterance training lexicon using Normalized Levenshtein distance:
+\begin{equation}
+d(w_1, w_2) = \frac{\text{Levenshtein}(w_1, w_2)}{\max(|w_1|, |w_2|)}
+\end{equation}
+Following Arslan \cite{arslan2020turkce}, in-vocabulary words and short function words ($|w| \le 3$, e.g., \textit{``ve''}, \textit{``de''}/\textit{``da''}, \textit{``mi''}) remain untouched. Replacements require $d(w_1, w_2) \le 0.33$, with ties broken by training frequency.
+
+\runinhead{Acoustic Preprocessing and Global Augmentation (\texttt{t1-preprocess}, \texttt{t1-feature-aug}):} Speech production studies show that utterance-final degradation is a systematic physiological effect rather than random noise. Toward the end of an utterance, subglottal air pressure ($P_{sb}$), fundamental frequency ($F_0$), and vocal intensity drop, often causing breathy or weak phonation \cite{strik1995downtrend, slifka2006physiological}. Under Lindblom's Hyper- and Hypo-articulation (H\&H) theory \cite{lindblom1990explaining} and reduced-speech corpus studies \cite{ernestus2011introduction}, faster speaking rates and high predictability drive syllable shortening and phonetic reduction, a major source of ASR errors \cite{foslerlussier1999effects}. In Turkish, two language-specific factors worsen this effect. First, fast speech and unstressed positions trigger high-vowel shortening and devoicing \cite{jannedy1995gestural}. Second, Turkish Subject--Object--Verb (SOV) word order places inflected verbs and dense suffix chains after pre-verbal focus, exposing them to strong Post-Focal Compression (PFC) in pitch and intensity \cite{ipek2011phonetic}. As a result, the final 20\%--35\% of Turkish utterances routinely suffers energy drop and suffix lenition. Before designing a boundary-specific remedy, we test two standard baselines on top of \texttt{t0}:
+\begin{enumerate}
+    \item \textbf{Acoustic Preprocessing (\texttt{t1-preprocess}):} Applies Dynamic Range Compression (DRC) with a 25 ms RMS envelope follower to lift quiet final syllables without clipping peaks, adds 100 ms leading and 300 ms trailing silence buffers for Whisper's receptive field, and switches projector framing to zero-padding (\texttt{projector\_padding\_mode: "pad"}) so residual tail frames ($T \pmod 5$) are not discarded.
+    \item \textbf{Online Feature Augmentation (\texttt{t1-feature-aug}):} Applies standard utterance-wide perturbations during training: uniform speed perturbation ($\{0.9\times, 1.0\times, 1.1\times\}$) \cite{ko2015audio}, random volume gain ($\pm 4\text{ dB}$), and SpecAugment \cite{park2019specaugment} time-frequency masking ($T=35, F=15$).
+\end{enumerate}
+
+\runinhead{Utterance-Final Tail-Augmentation (\texttt{t1-tail-aug}):} In Turkish, case markers, tense, copulas, and person agreements accumulate at word and sentence endings. Standard ASR augmentations perturb the entire waveform evenly \cite{ko2015audio, park2019specaugment}, while ``long-tail'' augmentation methods target rare word frequencies via synthetic speech rather than temporal speech boundaries. In practice, global perturbation (\texttt{t1-feature-aug}) spreads regularization thinly across interior frames, whereas deterministic DRC (\texttt{t1-preprocess}) amplifies background noise alongside quiet suffixes.
+
+We therefore propose \emph{Utterance-Final Tail-Augmentation} (\texttt{t1-tail-aug}), an online augmentation that leaves the utterance core untouched and perturbs only the trailing 20\%--35\% window (Figure \ref{fig:tail_augmentation}). Both \texttt{t1-feature-aug} and \texttt{t1-tail-aug} run on-the-fly inside the training loader without modifying stored files or inflating dataset size, and are disabled during validation and testing. Three stochastic operations act independently on the tail segment: \emph{Tail Speed Perturbation} ($p=0.8$) speeds up the tail by $1.15\times$--$1.35\times$ using a 40 ms linear cross-fade to avoid splice clicks; \emph{Tail Energy Decay} ($p=0.8$) applies a linear $-3\text{ dB}$ to $-8\text{ dB}$ attenuation ramp to imitate respiratory drop and whispered endings; and \emph{Tail Spectrogram Masking} ($p=0.6$) focuses time-frequency masks directly on the trailing log-Mel frames. Because each step fires randomly per epoch, the model sees both clean and degraded endings and learns to recover compressed low-energy suffixes.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/fig_tail_augmentation.pdf}
+\caption{Targeted Tail-Augmentation pipeline (\texttt{t1-tail-aug}) compared against deterministic Dynamic Range Compression (\texttt{t1-preprocess}). Top: normalized acoustic envelope highlighting the preserved utterance core versus the target trailing 20\%--35\% suffix window ($p=0.8$). Bottom: three localized online perturbations (tail speed acceleration at $1.15\times$--$1.35\times$ with 40 ms cross-fade, respiratory energy decay of $-3\text{ dB}$ to $-8\text{ dB}$, and trailing log-Mel spectrogram masking) designed to prevent agglutinative suffix swallowing.}
+\label{fig:tail_augmentation}
+\end{figure*}
+
+\runinhead{Parameter-Efficient LLM Adaptation (LoRA):} Full fine-tuning of a 7.6B LLM is expensive and risks catastrophic forgetting. Following parameter-efficient adapter methods \cite{houlsby2019parameter}, we attach LoRA \cite{hu2022lora, dettmers2023qlora} to Qwen2.5-7B-Instruct \cite{qwen2024qwen25}. Each adapted weight matrix is updated via low-rank factors:
+\begin{equation}
+W = W_0 + \Delta W = W_0 + \frac{\alpha}{r} B \cdot A
+\end{equation}
+where $A \in \mathbb{R}^{r \times k}$ and $B \in \mathbb{R}^{d \times r}$ with $r=16$, $\alpha=32$, and dropout $0.05$. Placing adapters on $W_q, W_k, W_v, W_o$ across all 28 Grouped-Query Attention (GQA) layers adds 10.09M trainable parameters. Our unified model (\texttt{t5-ng-ta-ctx-tail-aug-lora}) jointly trains the 4-stage hybrid projector (37.56M) and LoRA adapters (10.09M) under Tail-Augmentation, updating 47.66M parameters in total (0.57\% of the 8.30B combined model).
+
+\runinhead{$2 \times 2$ Factorial Ablation Design:} Under LoRA, we cross projector topology (Linear vs.\ Multi-Branch Hybrid Context) against Tail-Augmentation (Off vs.\ On), alongside the 2-layer MLP control (\texttt{t1-mlp-lora}). This factorial layout separates the effects of raw MLP depth, structured acoustic priors, boundary regularization, and LLM adaptation.
+
+\subsection{Text Normalization}
+
+Turkish distinguishes dotted $i$ ($i \leftrightarrow \dot{I}$) from dotless $\text{\i}$ ($\text{\i} \leftrightarrow I$), so Python's default \texttt{str.lower()} introduces false errors by mapping uppercase $I$ to $i$. Before computing WER and CER, all reference and hypothesis transcripts pass through a deterministic normalizer (\texttt{normalize\_text\_turkish}). It applies Turkish-aware case folding ($I \rightarrow \text{\i}$, $\dot{I} \rightarrow i$), removes circumflexes ($\hat{a} \rightarrow a$, $\hat{\imath} \rightarrow i$, $\hat{u} \rightarrow u$), strips punctuation while keeping Turkish letters (\c{c}, \u{g}, \i, \"o, \c{s}, \"u), and collapses extra whitespace.
+
+\section{Experimental Setup}
+\label{sec:experiments}
+
+\subsection{Corpora and Splits}
+
+\begin{table*}[t]
+\centering
+\caption{Dataset partition and acoustic domain statistics for primary ablation and $3 \times 3$ tri-corpus experiments.}
+\label{tab:datasets}
+\small
+\resizebox{0.92\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Corpus} & \textbf{Split} & \textbf{Utterances} & \textbf{Hours} & \textbf{Sampling Rate} & \textbf{Acoustic Domain} \\
+\midrule
+\multirow{3}{*}{\textbf{ISSAI\_TSC\_218} \cite{mussakhojayeva2023multilingual}} & Train & 179,258 & 209.60 h & 16 kHz & \multirow{3}{*}{Broadcasts, Podcasts, Read \& Spontaneous} \\
+& Validation & 3,428 & 4.26 h & 16 kHz & \\
+& Test & 3,484 & 4.38 h & 16 kHz & \\
+\midrule
+\multirow{3}{*}{\textbf{CV-TR 27.0} \cite{ardila2020common}} & Train & 41,338 & 45.13 h & 16 kHz (resamp.) & \multirow{3}{*}{Crowdsourced Read Speech (Mobile/PC Mics)} \\
+& Validation & 11,587 & 12.07 h & 16 kHz (resamp.) & \\
+& Test (Official) & 11,874 & 15.87 h & 16 kHz (resamp.) & \\
+\midrule
+\multirow{2}{*}{\textbf{METU 1.0} \cite{salor2002developing}} & Full Corpus (Zero-Shot) & 4,769 (120 spk.) & 5.55 h & 16 kHz & \multirow{2}{*}{Office Microphone Read Speech (LDC2006S33)} \\
+& Clean Disjoint (94/12/12 spk.) & 3,734 / 476 / 480 & 4.33 / 0.55 / 0.58 h & 16 kHz & \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+We evaluate across three Turkish corpora covering distinct recording conditions (Table \ref{tab:datasets}). All 17 ablation models are trained on ISSAI\_TSC\_218 \cite{mussakhojayeva2023multilingual}, which totals 218.2 hours (186,170 utterances) from broadcasts, podcasts, studio dialogues, audiobooks, and read speech. We use its official split: 179,258 train (209.60 h), 3,428 validation (4.26 h), and 3,484 test utterances (4.38 h).
+
+For cross-corpus and per-corpus experiments, we add Mozilla Common Voice Turkish (CV-TR, Corpus 27.0) \cite{ardila2020common} and METU Turkish Microphone Speech v 1.0 (LDC2006S33) \cite{salor2002developing}. On CV-TR (resampled to 16 kHz mono), we use the official partition (41,338 train / 11,587 validation / 11,874 test utterances). All 17 ISSAI-trained ablations are tested zero-shot on the 11,874-utterance CV-TR test split without seeing any CV-TR audio during training. On METU 1.0, legacy ASCII diacritics (\texttt{C,G,I,O,S,U} $\rightarrow$ \texttt{\c{c},\u{g},\i,\"o,\c{s},\"u}) are first mapped to standard UTF-8. Zero-shot tests cover all 4,769 utterances (120 speakers) plus clean 118-speaker diagnostics excluding two misaligned LDC speakers (\texttt{s1054} and \texttt{s1074}). For supervised in-domain METU 1.0 training, we construct a fixed speaker-disjoint 80\%/10\%/10\% split (\texttt{seed=42}) across the 118 clean speakers (94 train / 12 validation / 12 test speakers; 3,734 / 476 / 480 utterances) so no test speaker appears in training.
+
+\subsection{Training Protocol and Hardware}
+
+All 17 ISSAI\_TSC\_218 ablations and the in-domain CV-TR run were trained on a single NVIDIA RTX PRO 6000 Blackwell Server Edition GPU (94.97 GB VRAM) using PyTorch (CUDA 13.0) in full BF16 precision (\texttt{load\_in\_4bit: False}, batch size 16). To confirm low-VRAM portability, the 4.33-hour METU 1.0 run trained on a 22 GB NVIDIA L4 GPU with 4-bit NF4 QLoRA + BF16 (3,000 steps, 150 warmup steps, validation every 100 steps).
+
+We optimize with PyTorch AdamW \cite{loshchilov2019decoupled} (weight decay $0.0$, gradient clipping $1.0$), peak learning rate $1 \times 10^{-4}$, 1,000-step linear warmup, and a constant learning-rate schedule (\texttt{get\_warmup\_constant\_scheduler}), keeping effective batch size at 16 across runs. Every ISSAI\_TSC\_218 ablation uses the same 25,000-step budget ($\approx 2.23$ epochs at $\approx 11,204$ steps/epoch). Because both backbones are already pretrained, this 2--3 epoch horizon reaches convergence while avoiding in-domain overfitting that hurts cross-corpus transfer. Validation loss is logged every 500 steps with checkpoints every 1,000 steps and early-stopping patience of 10 evaluations (5,000 steps); the best validation checkpoint is selected for testing.
+
+Decoding uses beam search ($B=4$) and was also benchmarked on smaller GPUs such as an NVIDIA Tesla T4 (15.36 GB VRAM). WER and CER are computed by Levenshtein edit distance after \texttt{normalize\_text\_turkish}.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Benchmark Results across 17 Configurations}
+
+Table \ref{tab:master_results} summarizes all 17 ISSAI\_TSC\_218-trained configurations on in-domain ISSAI\_TSC\_218 and zero-shot CV-TR. Table \ref{tab:literature_comparison} places our unified \texttt{t5} model beside recent Turkish ASR baselines.
+
+Two points help interpret Table \ref{tab:literature_comparison} fairly. Without an external language model, G{\"o}rmez's \cite{gormez2024customized} custom acoustic model reached 11.50\% WER and 4.15\% CER on ISSAI\_TSC\_218. Our unified model (\texttt{t5-ng-ta-ctx-tail-aug-lora}) reaches 11.43\% WER and 3.21\% CER, cutting character error by 0.94 percentage points in a single end-to-end network. Adding the Zemberek $n$-gram parser \cite{akin2007zemberek} lowered G{\"o}rmez's in-domain ISSAI WER to 8.40\%, yet that pipeline was never tested out-of-domain. As shown below, static lexicon post-processors break down under domain shift (degrading to 16.99\% WER on CV-TR), whereas \texttt{t5} transfers zero-shot to CV-TR at 12.75\% WER with no external dictionary.
+
+\begin{table*}[t]
+\centering
+\caption{Benchmark evaluation across all 17 investigated Turkish speech-LLM configurations (This Work). Evaluated in-domain on ISSAI\_TSC\_218 (held-out test split, 3,484 utterances) and zero-shot out-of-domain on CV-TR (official test split, 11,874 utterances).}
+\label{tab:master_results}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{clllcccc}
+\toprule
+\textbf{No} & \textbf{Model Configuration} & \textbf{Projector Type} & \textbf{LLM Status} & \multicolumn{2}{c}{\textbf{ISSAI Test (\%)}} & \multicolumn{2}{c}{\textbf{CV-TR (\%)}} \\
+\cmidrule(lr){5-6} \cmidrule(lr){7-8}
+& & & & \textbf{WER} & \textbf{CER} & \textbf{WER} & \textbf{CER} \\
+\midrule
+\multicolumn{8}{l}{\textit{Exploratory Modality Alignments \& Specialized Attention Projectors (Frozen LLM):}} \\
+1 & \texttt{t0} (Linear Baseline \cite{ma2024embarrassingly}) & Linear Projector & Frozen & 13.22 & 3.88 & 14.87 & 4.08 \\
+2 & \texttt{t1-ta} & Temporal Attention (TSN) & Frozen & 12.56 & 3.60 & -- & -- \\
+3 & \texttt{t1-sa} & Spectral Attention (SE) & Frozen & 13.19 & 3.80 & 15.00 & 4.00 \\
+4 & \texttt{t1-pa} & Phoneme Attention (BLT-mot.) & Frozen & 13.05 & 3.67 & 15.30 & 3.73 \\
+5 & \texttt{t1-ma} & Morpheme Attention (BPE-aware) & Frozen & 13.28 & 3.83 & -- & -- \\
+6 & \texttt{t1-ng} & Acoustic N-Gram Attn & Frozen & 12.49 & 3.68 & 14.33 & 3.76 \\
+7 & \texttt{t2-ng-ta} & NGram + Temporal Attn & Frozen & 12.36 & 3.55 & 14.04 & 4.05 \\
+8 & \texttt{t3-ng-ta-ctx} & Multi-Branch Hybrid & Frozen & 12.27 & 3.46 & 14.10 & 3.50 \\
+9 & \texttt{t4-ng-ta-ctx-postcorr} (Post-Proc. Control) & Multi-Branch + Post-Corr \cite{arslan2020turkce} & Frozen & 13.60 & 3.50 & 16.99 & 4.99 \\
+\midrule
+\multicolumn{8}{l}{\textit{Waveform Preprocessing \& Acoustic Feature Augmentations (Frozen LLM):}} \\
+10 & \texttt{t1-preprocess} & Linear + Acoustic Preproc (DRC) & Frozen & 13.29 & 3.88 & -- & -- \\
+11 & \texttt{t1-feature-aug} & Linear + Online FeatAug & Frozen & 13.17 & 3.77 & -- & -- \\
+12 & \texttt{t1-tail-aug} & Linear + TailAug & Frozen & 13.17 & 3.76 & 14.56 & 3.89 \\
+\midrule
+\multicolumn{8}{l}{\textit{Parameter-Efficient LLM Adaptation \& Factorial Ablation Matrix (LoRA):}} \\
+13 & \texttt{t1-lora} & Linear Projector & LoRA & 11.78 & 3.40 & 13.27 & 3.32 \\
+14 & \texttt{t1-mlp-lora} & 2-Layer MLP Projector & LoRA & 11.99 & 3.35 & 13.41 & 3.29 \\
+15 & \texttt{t4-ng-ta-ctx-lora} & Multi-Branch Hybrid & LoRA & 11.53 & 3.25 & 13.16 & 3.37 \\
+16 & \texttt{t1-tail-aug-lora} & Linear + TailAug & LoRA & 11.58 & 3.15 & 12.82 & 3.19 \\
+\midrule
+\multicolumn{8}{l}{\textit{Proposed Unified Architecture:}} \\
+\textbf{17} & \textbf{\texttt{t5-ng-ta-ctx-tail-aug-lora}} & \textbf{Multi-Branch Hybrid} & \textbf{LoRA} & \textbf{11.43} & \textbf{3.21} & \textbf{12.75} & \textbf{3.17} \\
+\bottomrule
+\end{tabular}%
+}
+\par\vspace{4pt}
+\noindent\parbox{\textwidth}{\scriptsize\textit{Note:} ``--'' denotes configurations not evaluated on CV-TR due to marginal/negative in-domain gains over \texttt{t0} or supersession by a fused successor (\texttt{t1-ta} $\rightarrow$ \texttt{t2-ng-ta}).}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Performance comparison of the proposed unified model against representative baseline and state-of-the-art Turkish ASR systems from prior literature across ISSAI\_TSC\_218, CV-TR, and METU 1.0.}
+\label{tab:literature_comparison}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccc}
+\toprule
+\textbf{Model / Study} & \textbf{Architectural Paradigm} & \multicolumn{2}{c}{\textbf{ISSAI (\%)}} & \multicolumn{2}{c}{\textbf{CV-TR (\%)}} & \multicolumn{2}{c}{\textbf{METU 1.0 (\%)}} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8}
+& & \textbf{WER} & \textbf{CER} & \textbf{WER} & \textbf{CER} & \textbf{WER} & \textbf{CER} \\
+\midrule
+Oyucu et al. (2026) (Whisper-v3 Zero-Shot) \cite{oyucu2026optimizing} & Seq2Seq Transformer (Pretrained Whisper-v3, No FT) & 18.81$^*$ & 8.21$^*$ & 11.60 & 4.00 & -- & -- \\
+Oyucu et al. (2026) (Whisper-v3 PEFT INT8) \cite{oyucu2026optimizing} & Seq2Seq Transformer (Frozen Enc. + LoRA Dec.) & 14.89$^*$ & 3.96$^*$ & 9.30 & 2.00 & -- & -- \\
+G{\"o}rmez (2024) (No LM) \cite{gormez2024customized} & Hybrid CNN-RNN-Tr. (No LM) & 11.50 & 4.15 & -- & -- & 22.20$^\dagger$ & 14.95$^\dagger$ \\
+G{\"o}rmez (2024) (+ Zemberek LM) \cite{gormez2024customized} & Hybrid + Zemberek Parser \cite{akin2007zemberek} & 8.40 & 2.70 & -- & -- & 9.85$^\dagger$ & 5.35$^\dagger$ \\
+\midrule
+\textbf{This Work (\texttt{t5-unified}, ISSAI-trained)} & \textbf{Speech-LLM (Multi-Branch Hybrid + LoRA)} & \textbf{11.43} & \textbf{3.21} & \textbf{12.75} & \textbf{3.17} & \textbf{15.52$^\ddagger$} & \textbf{3.31$^\ddagger$} \\
+\textbf{This Work (\texttt{t5-unified}, In-Domain per Corpus)} & \textbf{Speech-LLM (No External LM)} & \textbf{11.43} & \textbf{3.21} & 13.41 & 3.81 & \textbf{8.38$^\S$} & \textbf{2.57$^\S$} \\
+\bottomrule
+\end{tabular}%
+}
+\par\vspace{4pt}
+\noindent\parbox{\textwidth}{\scriptsize\textit{Note:} $^*$Oyucu et al. \cite{oyucu2026optimizing} evaluate ISSAI\_TSC\_218 on a separate 232-file long-form held-out pool (2.82 h, mean 43.7 s/file, 30 s sliding window) rather than the official 3,484-utterance test split (4.38 h) used by G{\"o}rmez \cite{gormez2024customized} and this work; their CV-TR figures use the official zero-shot test split (11,869 utterances). $^\dagger$In-domain supervised evaluation trained directly on METU 1.0. $^\ddagger$Zero-shot out-of-domain evaluation of the ISSAI\_TSC\_218-trained \texttt{t5} model across all 4,769 METU 1.0 utterances (120 speakers); excluding two speakers with verified off-by-one label shifts in the original LDC archive (\texttt{s1054}, \texttt{s1074}; 4,690 utterances), zero-shot error drops to 14.46\% WER / 2.29\% CER (11.70\% WER excluding pure compound/number whitespace mismatches). $^\S$In-domain speaker-disjoint METU 1.0 test split (12 unseen speakers, 480 utterances from the 118 clean speakers; 8.03\% spacing-adjusted WER; 66.9\% exact sentence match) trained without any external language model.}
+\end{table*}
+
+\subsection{Ablation Analysis}
+\label{sec:ablation_analysis}
+
+\subsubsection*{Ablation 1: Projector Topology under a Frozen LLM}
+
+SLAM-ASR \cite{ma2024embarrassingly} reported that a single linear layer suffices to align speech encoders with LLMs in English. On Turkish, Table \ref{tab:master_results} and Figure \ref{fig:ablation_progression} tell a different story. The linear baseline (\texttt{t0}) stalls at 13.22\% WER on ISSAI\_TSC\_218 and 14.87\% zero-shot WER on CV-TR. Among the five single-axis designs built on \texttt{t0}, Phoneme Attention (\texttt{t1-pa}) lowers ISSAI WER slightly to 13.05\% (3.67\% CER) and improves CV-TR CER to 3.73\%, though its CV-TR WER edges up to 15.30\%. Morpheme Attention (\texttt{t1-ma}, 13.28\% WER) and Spectral Attention (\texttt{t1-sa}, 13.19\% WER) barely move the baseline. Because Whisper's 32 frozen layers already encode strong spectral cues, adding unconstrained subband or 128-slot morphological cross-attention adds optimization noise without helping temporal structure.
+
+The clear gains come from local co-articulation and temporal pooling. Temporal Attention (\texttt{t1-ta}) drops ISSAI WER by 0.66 points to 12.56\% (3.60\% CER). Multi-order acoustic N-Gram convolutions (\texttt{t1-ng}) push ISSAI WER to 12.49\% ($-0.73$ points) and CV-TR WER to 14.33\% ($-0.54$ points). Merging both in \texttt{t2-ng-ta} reaches 12.36\% WER on ISSAI (3.55\% CER) and 14.04\% on CV-TR. Expanding to the 4-stage multi-branch hybrid projector (\texttt{t3-ng-ta-ctx}) lowers ISSAI WER to 12.27\% and CER to 3.46\% ($-0.95$ WER points over \texttt{t0}) with the LLM completely frozen. For agglutinative speech, structuring temporal and local acoustic context before LLM projection matters.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/fig_ablation_progression.pdf}
+\caption{Diagnostic progression across projector topologies and adaptation regimes on ISSAI\_TSC\_218. (a) Comparison of the five foundational representation axes built directly upon the linear baseline \texttt{t0} under a frozen LLM, identifying Acoustic N-Gram (\texttt{t1-ng}) and Temporal Attention (\texttt{t1-ta}) as the two decisive axes selected for fusion. (b) Cumulative trajectory of WER and CER from \texttt{t0} through projector-only fusion (\texttt{t2-ng-ta}, \texttt{t3-ctx}) to LoRA-adapted \texttt{t4-lora} and unified \texttt{t5}.}
+\label{fig:ablation_progression}
+\end{figure*}
+
+\subsubsection*{Ablation 2: Waveform Conditioning and Online Augmentations}
+
+Models \texttt{t1-preprocess}, \texttt{t1-feature-aug}, and \texttt{t1-tail-aug} compare three ways of handling utterance-final attenuation on top of \texttt{t0}. Deterministic DRC and silence padding (\texttt{t1-preprocess}) yield 13.29\% WER and 3.88\% CER, slightly worse than \texttt{t0}, because lifting low-energy endings also amplifies trailing background noise. Utterance-wide augmentation (\texttt{t1-feature-aug}) brings a modest gain to 13.17\% WER and 3.77\% CER. Focusing perturbations on the trailing 20\%--35\% window (\texttt{t1-tail-aug}) matches that in-domain WER (13.17\%, 3.76\% CER) while lowering zero-shot CV-TR WER to 14.56\% ($-0.31$ points vs.\ \texttt{t0}), where volunteer recordings often clip off near the end of an utterance.
+
+\subsubsection*{Ablation 3: LoRA Adaptation and \texorpdfstring{$2 \times 2$}{2x2} Factorial Comparison}
+
+Projector changes alone hit a ceiling near 12.2\%--12.3\% WER when Qwen2.5-7B-Instruct stays frozen. Adding LoRA breaks that ceiling: \texttt{t1-lora} (linear projector + LoRA) cuts ISSAI WER from 13.22\% to 11.78\%.
+
+Comparing projectors under LoRA (Figure \ref{fig:generalization_factorial}b) shows that generic depth is not enough. Replacing the linear layer with a 2-layer MLP (\texttt{t1-mlp-lora}) worsens ISSAI WER to 11.99\% (3.35\% CER) and CV-TR WER to 13.41\%, showing that unstructured hidden capacity adds overfitting risk. Pairing LoRA with the multi-branch hybrid projector (\texttt{t4-ng-ta-ctx-lora}) drops ISSAI WER to 11.53\% (3.25\% CER) and CV-TR WER to 13.16\%. Structured acoustic context and LLM adaptation reinforce each other: the projector cleans up local acoustic transitions while LoRA specializes the decoder for Turkish syntax and morphology.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/fig_generalization_factorial.pdf}
+\caption{Cross-corpus generalization and factorial interaction analyses. (a) In-domain (ISSAI\_TSC\_218) versus zero-shot out-of-domain (CV-TR) WER (\%) across all 13 models evaluated on both benchmarks, showing the LoRA Pareto frontier anchored by unified \texttt{t5} (11.43\%, 12.75\%) versus the severe domain-shift collapse of decoupled post-correction \texttt{t4-postcorr} (13.60\%, 16.99\%). (b) $2 \times 2$ factorial interaction under LoRA contrasting Linear versus Multi-Branch Hybrid Context projectors with and without Tail-Augmentation across both corpora.}
+\label{fig:generalization_factorial}
+\end{figure*}
+
+\subsubsection*{Ablation 4: Tail-Augmentation and Suffix Preservation}
+
+Because suffix deletion usually corrupts 1--3 final characters while leaving the word stem intact, Tail-Augmentation shows up most clearly in CER. Adding it to \texttt{t1-lora} (\texttt{t1-tail-aug-lora}) lowers ISSAI CER from 3.40\% to 3.15\% ($-0.25$ points) and ISSAI WER from 11.78\% to 11.58\%. On CV-TR, where crowd-recorded utterances often end abruptly, WER drops by 0.45 points to 12.82\%. Combining all components in \texttt{t5} yields our best overall ISSAI WER (11.43\%, 3.21\% CER) and our lowest CV-TR error (12.75\% WER, 3.17\% CER).
+
+\subsubsection*{Ablation 5: Lexicon Post-Correction vs.\ End-to-End LLM Adaptation}
+
+Attaching Arslan's \cite{arslan2020turkce} Levenshtein lexicon corrector to \texttt{t3-ng-ta-ctx} (\texttt{t4-ng-ta-ctx-postcorr}) hurts accuracy on both benchmarks. On ISSAI\_TSC\_218, WER rises from 12.27\% to 13.60\% because rigid dictionary matching overwrites valid colloquial inflections and proper nouns. On CV-TR, error jumps to 16.99\% WER and 4.99\% CER, the worst result in Table \ref{tab:master_results} (Figure \ref{fig:generalization_factorial}a). Static training vocabularies cannot absorb new accents, proper names, and unseen Turkish inflections, causing false corrections on legitimate OOV words. Similar fragility affects rule-based morphological checkers \cite{akin2007zemberek, gormez2024customized} under distribution shift. Adapting Qwen2.5-7B-Instruct with LoRA (\texttt{t5}) avoids external lookup tables altogether and generalizes cleanly to CV-TR at 12.75\% WER.
+
+\subsection{Complete \texorpdfstring{$3 \times 3$}{3x3} Tri-Corpus Transfer Evaluation}
+\label{sec:metu_zeroshot}
+
+To measure how corpus size and acoustic diversity affect both in-domain accuracy and zero-shot transfer, we trained the same \texttt{t5} architecture separately on each corpus and tested every model on all three test sets. Training covered ISSAI\_TSC\_218 (209.60 h, RTX PRO 6000), CV-TR 27.0 (45.13 h, early-stopped at 15,000 steps on RTX PRO 6000), and speaker-disjoint METU 1.0 (4.33 h, 94 clean speakers, 3,000 steps on an NVIDIA L4 22 GB with 4-bit NF4 + BF16, lowest validation loss 0.1575 at step 2,700). Because Mozilla Data Collective archived CV 27.0 before our METU $\rightarrow$ CV-TR test, we matched all 11,874 filenames from our archived CV 27.0 test manifest against the cumulative CV 28.0 pool, recovering 11,874 / 11,874 clips (100.00\%) for exact test parity. Table \ref{tab:tricorpus_matrix} and Figure \ref{fig:tricorpus_matrix} report the full $3 \times 3$ matrix.
+
+\begin{table*}[t]
+\centering
+\caption{Complete $3 \times 3$ tri-corpus in-domain and zero-shot cross-corpus evaluation of the unified \texttt{t5-ng-ta-ctx-tail-aug-lora} architecture across ISSAI\_TSC\_218, CV-TR 27.0, and METU 1.0 (WER / CER \%). Diagonal cells denote in-domain supervised evaluation; off-diagonal cells denote zero-shot out-of-domain transfer.}
+\label{tab:tricorpus_matrix}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Training Corpus (\texttt{t5})} & \textbf{Train Dur.} & \multicolumn{2}{c}{\textbf{ISSAI Test (3,484)}} & \multicolumn{2}{c}{\textbf{CV-TR 27.0 Test (11,874)}} & \multicolumn{2}{c}{\textbf{METU 1.0 (Clean / In-Dom.)}} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8}
+& & \textbf{WER} & \textbf{CER} & \textbf{WER} & \textbf{CER} & \textbf{WER} & \textbf{CER} \\
+\midrule
+\textbf{ISSAI\_TSC\_218} & 209.60 h & \textbf{11.43} \textit{(In-Dom.)} & \textbf{3.21} & \textbf{12.75}$^\star$ \textit{(ZS)} & \textbf{3.17}$^\star$ & 14.46$^\dagger$ \textit{(ZS)} & \textbf{2.29}$^\dagger$ \\
+\textbf{CV-TR 27.0} & 45.13 h & 21.69 \textit{(ZS)} & 8.78 & 13.41 \textit{(In-Dom.)} & 3.81 & 17.42$^\ddagger$ \textit{(ZS)} & 3.18$^\ddagger$ \\
+\textbf{METU 1.0 (94 spk.)} & 4.33 h & 41.11 \textit{(ZS)} & 21.97 & 30.77 \textit{(ZS)} & 11.35 & \textbf{8.38}$^\S$ \textit{(In-Dom.)} & 2.57$^\S$ \\
+\midrule
+\multicolumn{8}{l}{\textit{Three-Corpus Macro-Average (using clean METU):} \textbf{ISSAI-trained \texttt{t5}: 12.88\% WER / 2.89\% CER} \quad|\quad CV-TR-trained: 17.51\% / 5.26\% \quad|\quad METU-trained: 26.75\% / 11.96\%} \\
+\bottomrule
+\end{tabular}%
+}
+\par\vspace{4pt}
+\noindent\parbox{\textwidth}{\scriptsize\textit{Note:} $^\star$ISSAI-trained zero-shot \texttt{t5} outperforms in-domain CV-TR training on the CV-TR test split (12.75\% vs.\ 13.41\% WER; 3.17\% vs.\ 3.81\% CER). $^\dagger$Full raw 4,769-utterance METU 1.0 zero-shot: 15.52\% WER / 3.31\% CER (11.70\% spacing-adjusted WER). $^\ddagger$Full raw 4,769-utterance METU 1.0 zero-shot: 18.46\% WER / 4.20\% CER (15.14\% spacing-adjusted WER). $^\S$Held-out speaker-disjoint METU 1.0 test split (12 unseen speakers, 480 utterances): 8.38\% WER / 2.57\% CER (8.03\% spacing-adjusted WER; 321/480 = 66.9\% exact sentence match).}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/fig_tricorpus_matrix.pdf}
+\caption{Complete $3 \times 3$ tri-corpus WER (\%) and CER (\%) transfer matrices for the unified \texttt{t5-ng-ta-ctx-tail-aug-lora} architecture. Teal borders indicate in-domain supervised diagonals; gold highlights ($\star$) mark where ISSAI-trained zero-shot transfer outperforms in-domain CV-TR training; crimson cells highlight severe clean-to-noisy domain-shift degradation when training solely on 4.33 hours of clean METU microphone speech.}
+\label{fig:tricorpus_matrix}
+\end{figure*}
+
+Four patterns stand out in Table \ref{tab:tricorpus_matrix}:
+\begin{enumerate}
+    \item \textbf{In-Domain METU 1.0 Without an External LM:} Trained on only 4.33 hours of clean speech (94 speakers), \texttt{t5} reaches 8.38\% WER and 2.57\% CER on 12 unseen test speakers (480 utterances; 66.9\% exact sentence match; 8.03\% spacing-adjusted WER). With no external LM, it beats G{\"o}rmez's \cite{gormez2024customized} LM-free METU baseline (22.20\% WER / 14.95\% CER) by 13.82 WER points and improves on G{\"o}rmez's Zemberek-augmented model (9.85\% / 5.35\%) by 1.47 WER points and 2.78 CER points (52.0\% relative CER reduction).
+    \item \textbf{Zero-Shot ISSAI Beats In-Domain CV-TR:} On the 11,874-utterance CV-TR test set, ISSAI-trained zero-shot \texttt{t5} (12.75\% WER / 3.17\% CER) beats the same architecture trained directly on 45.13 hours of CV-TR (13.41\% WER / 3.81\% CER) by 0.66 WER and 0.64 CER points. Broader speaker and acoustic coverage in ISSAI\_TSC\_218 outweighs smaller in-domain read-speech tuning.
+    \item \textbf{Asymmetric Cross-Corpus Transfer:} Models trained on larger, noisier corpora transfer cleanly to office microphone speech: ISSAI $\rightarrow$ METU reaches 14.46\% clean WER / 2.29\% CER (15.52\% / 3.31\% raw) and CV-TR $\rightarrow$ METU reaches 17.42\% / 3.18\% (18.46\% / 4.20\% raw). Both beat G{\"o}rmez's LM-free in-domain METU model (22.20\% / 14.95\%). In the reverse direction, training solely on 4.33 hours of clean METU speech degrades sharply on CV-TR (30.77\% / 11.35\%) and ISSAI\_TSC\_218 (41.11\% / 21.97\%). Overall, ISSAI-trained \texttt{t5} achieves the lowest three-corpus macro-average (12.88\% WER / 2.89\% CER), ahead of CV-TR-trained (17.51\% / 5.26\%) and METU-trained (26.75\% / 11.96\%) models.
+    \item \textbf{METU 1.0 Label and Spacing Artifacts:} Inspecting zero-shot METU errors explains why raw WER (15.52\% / 18.46\%) looks high next to very low CER (3.31\% / 4.20\%). Two speakers in the original LDC release (\texttt{s1054} and \texttt{s1074}, 79 utterances) suffer off-by-one audio-transcript shifts; removing them drops ISSAI $\rightarrow$ METU CER to 2.29\% (median WER 9.09\%; 56.91\% zero-CER utterances) and CV-TR $\rightarrow$ METU CER to 3.18\%. Moreover, METU 1.0 follows 2002 concatenated spelling for compounds and numbers (e.g., \textit{``bindokuzy\"uzotuziki''}, \textit{``kavuni\c{c}i''}), whereas the LLM writes modern spaced Turkish. Ignoring pure whitespace differences on zero-CER sentences lowers effective zero-shot WER to 11.70\% (ISSAI $\rightarrow$ METU) and 15.14\% (CV-TR $\rightarrow$ METU).
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{Comparative analysis of computational complexity, hardware requirements, and training duration across Turkish ASR methodologies (TRUBA: Turkish National Science e-Infrastructure).}
+\label{tab:computational_cost}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Study / Approach} & \textbf{Architectural Paradigm} & \textbf{Total Params} & \textbf{Trainable (\%)} & \textbf{Hardware} & \textbf{Training Budget} \\
+\midrule
+G{\"o}rmez (2024) \cite{gormez2024customized} & Custom Hybrid (CNN-RNN-Tr.) + Zemberek & $\approx$50--80M & 100\% & TRUBA Grid & 565--1,177 Epochs \\
+Oyucu et al. (2026) \cite{oyucu2026optimizing} & Whisper-Large-v3 (Decoder LoRA + INT8) & 1.55B & $\approx$23M (1.5\%) & RTX 3050 Ti & 8--10 Hours \\
+Full Model Fine-Tuning & Whisper-Large-v3 / XLSR (Standard) & 1.55B & 100\% & GPU Cluster & Multiple Days \\
+\midrule
+This Work (\texttt{t0} Baseline) & Whisper-Large-v3 + Qwen2.5-7B (Linear) & $\approx$8.28B & 22.94M (0.28\%) & RTX PRO 6000 & $\approx$6--8 Hours \\
+This Work (\texttt{t5} Proposed Unified) & Whisper-Large-v3 + Qwen2.5-7B (Multi-Branch + LoRA) & $\approx$8.30B & 47.66M (0.57\%) & RTX PRO 6000 & $\approx$8--10 Hours \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Comparison with Prior Turkish ASR Systems}
+
+Table \ref{tab:literature_comparison} and Figure \ref{fig:benchmark_results} compare our models with recent Turkish ASR baselines. Oyucu et al. \cite{oyucu2026optimizing} found that freezing the Whisper-Large-v3 encoder and fine-tuning only the decoder gave their best trade-off at 14.89\% WER on ISSAI\_TSC\_218. Even our linear baseline (\texttt{t0}, 13.22\% WER) improves on that score by 1.67 percentage points, and \texttt{t5} (11.43\% WER) widens the margin to 3.46 points (23.2\% relative; note from Table \ref{tab:literature_comparison} that Oyucu et al.\ test on a 232-file long-form ISSAI pool rather than the official 3,484-utterance split). Whisper's native decoder divides its capacity across 99 pretraining languages, leaving limited room for Turkish morphosyntax under small-budget fine-tuning. Swapping that decoder for Qwen2.5-7B-Instruct provides much stronger Turkish language priors.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.84\textwidth]{figures/fig3_benchmark_results.pdf}
+\caption{In-domain (ISSAI\_TSC\_218), zero-shot out-of-domain (CV-TR), and METU 1.0 WER (\%) across representative architectures and prior Turkish ASR benchmarks (G{\"o}rmez METU 1.0 bars denote in-domain supervised training; \texttt{t5} METU 1.0 is zero-shot: 15.52\% raw / 14.46\% clean WER, 2.29\% CER). Decoupled rule-based dictionary post-correction (\texttt{t4-postcorr}, dashed red frame) degrades to 16.99\% WER on CV-TR, whereas our proposed unified architecture (\texttt{t5}, gold frame) delivers balanced tri-corpus robustness without external lexicons.}
+\label{fig:benchmark_results}
+\end{figure*}
+
+Comparing \texttt{t5} with G{\"o}rmez \cite{gormez2024customized} and Arslan \cite{arslan2020turkce} highlights the difference between decoupled symbolic rescoring and end-to-end neural decoding. On ISSAI\_TSC\_218, G{\"o}rmez reached 8.40\% WER using an external $k$-gram Zemberek parser \cite{akin2007zemberek}, versus 11.43\% for \texttt{t5}. Yet without Zemberek, G{\"o}rmez's acoustic network sits at 11.50\% WER and 4.15\% CER, behind \texttt{t5}'s 11.43\% WER and 3.21\% CER. More importantly, external dictionaries assume a closed vocabulary matched to the training domain. Our \texttt{t4-postcorr} control confirms that lexicon filtering collapses under domain shift (16.99\% WER on CV-TR, Figure \ref{fig:benchmark_results}). Rule-based checkers also miss sentence-level meaning, allowing valid words that make no sense in context (such as accepting \textit{``dinde i\c{c}leri ald\i k''} instead of \textit{``dinleyicileri ald\i k''}). By contrast, an LLM-backed decoder resolves acoustic ambiguity, suffix harmony, and sentence semantics jointly. On clean speaker-disjoint METU 1.0, in-domain \texttt{t5} reaches 8.38\% WER and 2.57\% CER with zero external rules, beating G{\"o}rmez's Zemberek-assisted METU result (9.85\% / 5.35\%).
+
+\subsection{Computational Cost and Deployment Trade-Offs}
+
+Table \ref{tab:computational_cost} compares parameter counts, hardware, and training time across representative Turkish ASR setups.
+
+Training \texttt{t5} on ISSAI\_TSC\_218 or CV-TR took 8--10 hours on a single 94.97 GB NVIDIA RTX PRO 6000 GPU in BF16, avoiding multi-GPU synchronization overhead. Because only 47.66M parameters are updated (37.56M projector + 10.09M LoRA, 0.57\% of 8.30B) and frozen weights support 4-bit NF4 double quantization, training does not require a 95 GB card: our in-domain METU 1.0 run trained cleanly on a 22 GB NVIDIA L4 GPU, and inference over the entire 11,874-utterance CV-TR test split finishes in 6--7 minutes ($B=4$) on a T4 or L4 GPU.
+
+Downsampling Whisper's 50 Hz frames by $k=5$ to 10 Hz also cuts compute sharply. Since LLM self-attention scales as $\mathcal{O}(N^2)$, a 5x shorter acoustic sequence reduces attention cost across all 28 Qwen2.5 layers by roughly 25x. Compared with training a custom hybrid from scratch over 565--1,177 epochs and 250 Bayesian tuning trials on the TRUBA grid \cite{gormez2024customized}, transfer-learning alignment converges in a single workday.
+
+The results also clarify when to keep the LLM frozen versus adding LoRA. If a shared multi-task LLM server cannot modify backbone weights, projector-only \texttt{t3-ng-ta-ctx} (12.27\% WER) already beats fine-tuned Whisper-Large-v3 (14.89\% WER) by 2.62 points with zero forgetting. When transcription accuracy is the sole priority, adding LoRA and Tail-Augmentation (\texttt{t5}) buys another 0.84 points on ISSAI and 1.35 points on CV-TR while still updating less than 0.6\% of model weights.
+
+\subsection{Limitations and Future Directions}
+\label{sec:limitations_future}
+
+Six practical limitations bound the current study and guide our next steps:
+
+\begin{enumerate}
+    \item \textbf{Frozen Encoder and Single-Corpus Training:} Across all runs, the Whisper-Large-v3 encoder stayed frozen and each model trained on one corpus at a time. Although ISSAI-trained \texttt{t5} leads on ISSAI\_TSC\_218 (11.43\% vs.\ 14.89\% WER), Oyucu et al.'s \cite{oyucu2026optimizing} Whisper decoder adaptation still edges ahead on clean read CV-TR speech (9.30\% vs.\ 12.75\% WER). Adapting Whisper's top encoder layers with partial LoRA and training jointly across ISSAI\_TSC\_218, CV-TR, and METU 1.0 is a direct next step.
+    \item \textbf{Per-Component and Adaptive Tail-Augmentation:} We applied tail speed acceleration, energy decay, and tail spectrogram masking together over a fixed 20\%--35\% trailing window. A leave-one-out ablation is needed to isolate each perturbation's contribution. Measuring how tail energy drop and speech rate scale with utterance and word length in Turkish will also allow length-adaptive tail windows.
+    \item \textbf{Noisy Conversational Speech, Dialects, and Hallucinations:} All three benchmarks consist mainly of standard Istanbul Turkish recorded in broadcast, studio, or read settings. Far-field conversations, overlapping speakers, Anatolian regional dialects, and Turkish--English code-switching remain untested. Generative LLM decoders can also hallucinate fluent text during silence; future work should pair dialect-stratified noisy benchmarks with Voice Activity Detection (VAD)-gated hallucination checks.
+    \item \textbf{Multi-Seed Variance and Backbone Diversity:} Because training 17 full 25,000-step 8.30B runs plus the $3 \times 3$ suite is compute-heavy, each row reflects one fixed-seed run on Whisper-Large-v3 + Qwen2.5-7B-Instruct. Adding multi-seed runs, paired bootstrap confidence intervals, self-supervised encoders (WavLM, HuBERT, MMS), and smaller 1.5B--3B LLMs will test statistical stability and backbone generality.
+    \item \textbf{CPU Latency and Streaming Decoding:} Decoding CV-TR takes 6--7 minutes on GPU, yet an 8.30B model cannot match the consumer CPU real-time factor ($\text{RTF} = 0.6$--$0.8$) of CTranslate2 INT8 Whisper-Large-v3 \cite{oyucu2026optimizing}. Whisper's 30-second windowing also limits decoding to offline utterances. Knowledge distillation, INT8/GPTQ/AWQ quantization with CPU RTF benchmarks, and chunked streaming attention are needed for edge use.
+    \item \textbf{Other Agglutinative Languages:} Testing the 4-stage hybrid projector and Utterance-Final Tail-Augmentation on closely related Turkic languages (Azerbaijani, Uzbek, Kazakh) and other agglutinative languages (Finnish, Hungarian, Korean) will show whether these boundary gains generalize beyond Turkish.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We tested whether the linear-projector speech-LLM recipe suffices for Turkish ASR across 17 ablations on ISSAI\_TSC\_218 and a full $3 \times 3$ transfer matrix spanning ISSAI\_TSC\_218, CV-TR 27.0, and METU 1.0.
+
+Three clear takeaways emerge. First, linear projection leaves substantial accuracy unused on agglutinative speech: a 4-stage multi-branch hybrid projector lowers ISSAI\_TSC\_218 WER by nearly one percentage point (13.22\% $\to$ 12.27\%) with the LLM completely frozen. Second, pairing that projector with LoRA and Utterance-Final Tail-Augmentation (\texttt{t5}) mitigates trailing suffix loss without external dictionaries or morphological parsers, reaching 11.43\% WER on ISSAI\_TSC\_218, 12.75\% zero-shot WER (3.17\% CER) on CV-TR, and 8.38\% in-domain WER (2.57\% CER) on speaker-disjoint METU 1.0. Third, the $3 \times 3$ matrix confirms that corpus scale and acoustic variety drive transfer: ISSAI-trained \texttt{t5} beats in-domain CV-TR training on the CV-TR test set and holds the lowest three-corpus average error (12.88\% WER, 2.89\% CER), whereas small clean-only training collapses under acoustic shift.
+
+Future work will target the gaps in Section \ref{sec:limitations_future}: upper-layer encoder adaptation with multi-corpus joint training, leave-one-out and length-adaptive Tail-Augmentation, VAD-gated dialect and hallucination audits, compact quantized backbones for real-time CPU streaming, and cross-linguistic validation on other agglutinative languages.
+
+\section*{Declaration of Generative AI and AI-Assisted Technologies}
+
+All experimental design, model implementation, training, evaluation, and scientific conclusions in this study are the authors' own work. Generative AI tools were used only for English language editing, formatting, and LaTeX typesetting assistance during manuscript preparation; the authors reviewed and verified all resulting text and take full responsibility for the content of the publication.
+
+\begingroup
+\providecommand{\BIBdecl}{\relax}
+\renewcommand{\BIBdecl}{\footnotesize}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\endgroup
+
+\end{document}

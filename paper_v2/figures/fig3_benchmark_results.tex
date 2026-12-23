@@ -1,0 +1,138 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Color palette
+\definecolor{issaiblue}{RGB}{37, 99, 235}      % In-domain Blue
+\definecolor{cvgreen}{RGB}{16, 185, 129}       % Out-of-domain Green (CV-TR)
+\definecolor{metupurple}{RGB}{124, 58, 237}    % METU 1.0 Purple
+\definecolor{postcorrred}{RGB}{220, 38, 38}    % Failure mode Red
+\definecolor{t5gold}{RGB}{217, 119, 6}         % Proposed Gold/Amber
+\definecolor{gridgray}{RGB}{226, 232, 240}
+\definecolor{textdark}{RGB}{30, 41, 59}
+
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+    width=16.4cm,
+    height=8.6cm,
+    ybar=2.4pt,
+    bar width=8.5pt,
+    ymin=0,
+    ymax=25.5,
+    ylabel={\textbf{Word Error Rate (WER \%) $\downarrow$}},
+    ylabel style={font=\sffamily\small, text=textdark},
+    xlabel style={font=\sffamily\small, text=textdark},
+    symbolic x coords={
+        Whisper-ZS,
+        Whisper-PEFT,
+        Gormez-NoLM,
+        Gormez-Zemb,
+        t0-Linear,
+        t3-DualBranch,
+        t4-PostCorr,
+        t5-Proposed
+    },
+    xtick=data,
+    xticklabels={
+        \shortstack{\textbf{Whisper-v3}\\\tiny Zero-Shot (Oyucu)},
+        \shortstack{\textbf{Whisper-v3}\\\tiny PEFT (Oyucu)},
+        \shortstack{\textbf{G{\"o}rmez}\\\tiny No LM},
+        \shortstack{\textbf{G{\"o}rmez}\\\tiny + Zemberek},
+        \shortstack{\textbf{t0 (Baseline)}\\\tiny Linear Proj.},
+        \shortstack{\textbf{t3-ctx}\\\tiny Multi-Branch},
+        \shortstack{\textbf{t4-postcorr}\\\tiny Decoupled Dict.},
+        \shortstack{\textbf{t5 (Proposed)}\\\tiny Unified LoRA}
+    },
+    x tick label style={font=\sffamily\scriptsize, text=textdark, align=center},
+    ymajorgrids=true,
+    grid style={dashed, draw=gridgray},
+    legend style={
+        font=\sffamily\scriptsize,
+        at={(0.5, 1.03)},
+        anchor=south,
+        legend columns=3,
+        draw=gridgray,
+        fill=white,
+        rounded corners=3pt,
+        /tikz/every even column/.append style={column sep=0.45cm}
+    },
+    nodes near coords,
+    every node near coord/.append style={
+        font=\sffamily\bfseries\tiny,
+        /pgf/number format/fixed,
+        /pgf/number format/fixed zerofill,
+        /pgf/number format/precision=2,
+        yshift=1pt
+    },
+    enlarge x limits=0.09
+]
+
+    % In-Domain ISSAI_TSC_218
+    \addplot[
+        fill=issaiblue!82,
+        draw=issaiblue!95,
+        line width=0.8pt
+    ] coordinates {
+        (Whisper-ZS, 18.81)
+        (Whisper-PEFT, 14.89)
+        (Gormez-NoLM, 11.50)
+        (Gormez-Zemb, 8.40)
+        (t0-Linear, 13.22)
+        (t3-DualBranch, 12.27)
+        (t4-PostCorr, 13.60)
+        (t5-Proposed, 11.43)
+    };
+    \addlegendentry{In-Domain (ISSAI\_TSC\_218)}
+
+    % Out-of-Domain CV-TR
+    \addplot[
+        fill=cvgreen!82,
+        draw=cvgreen!95,
+        line width=0.8pt
+    ] coordinates {
+        (Whisper-ZS, 11.60)
+        (Whisper-PEFT, 9.30)
+        (t0-Linear, 14.87)
+        (t3-DualBranch, 14.10)
+        (t4-PostCorr, 16.99)
+        (t5-Proposed, 12.75)
+    };
+    \addlegendentry{Zero-Shot (CV-TR)}
+
+    % METU 1.0 (Gormez: In-Domain; t5: Strictly Zero-Shot)
+    \addplot[
+        fill=metupurple!80,
+        draw=metupurple!95,
+        line width=0.8pt
+    ] coordinates {
+        (Gormez-NoLM, 22.20)
+        (Gormez-Zemb, 9.85)
+        (t5-Proposed, 15.52)
+    };
+    \addlegendentry{METU 1.0 (G{\"o}rmez: In-Dom.\ / t5: Zero-Shot)}
+
+    % Highlight frames for t4-PostCorr (red) and t5-Proposed (gold)
+    \draw[postcorrred, line width=1.1pt, dashed, rounded corners=2pt]
+        ([xshift=-20pt, yshift=-1pt]axis cs:t4-PostCorr, 0) rectangle
+        ([xshift=9pt, yshift=11.5pt]axis cs:t4-PostCorr, 16.99);
+    \draw[t5gold, line width=1.15pt, rounded corners=2pt]
+        ([xshift=-20pt, yshift=-1pt]axis cs:t5-Proposed, 0) rectangle
+        ([xshift=20pt, yshift=11.5pt]axis cs:t5-Proposed, 15.52);
+
+    % Annotations (zero overlap with bars, frames, or borders)
+    \node [anchor=south, font=\sffamily\scriptsize\bfseries, text=postcorrred, fill=red!6, draw=postcorrred!65, rounded corners=2pt, inner sep=2.2pt]
+        at ([xshift=-6pt]axis cs:t4-PostCorr, 21.0) {Domain Collapse};
+    \node [anchor=south, font=\sffamily\scriptsize\bfseries, text=t5gold!90!black, fill=orange!10, draw=t5gold!75, rounded corners=2pt, inner sep=2.2pt, align=center]
+        at (axis cs:t5-Proposed, 17.5) {$\star$ Best Unified\\[-1pt]\tiny (clean METU: 14.46\%)};
+    \node [anchor=west, font=\sffamily\tiny\itshape, text=gray!75!black, rotate=90]
+        at ([xshift=0pt]axis cs:Gormez-NoLM, 0.4) {No CV-TR};
+    \node [anchor=west, font=\sffamily\tiny\itshape, text=gray!75!black, rotate=90]
+        at ([xshift=0pt]axis cs:Gormez-Zemb, 0.4) {No CV-TR};
+
+\end{axis}
+\end{tikzpicture}
+\end{document}

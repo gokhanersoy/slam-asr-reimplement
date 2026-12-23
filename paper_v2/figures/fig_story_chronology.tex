@@ -1,0 +1,207 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[turkish,shorthands=:!]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning, calc, arrows.meta}
+
+\definecolor{gazinavy}{RGB}{11, 53, 105}
+\definecolor{issaiblue}{RGB}{37, 99, 235}
+\definecolor{cvgreen}{RGB}{5, 150, 105}
+\definecolor{postcorrred}{RGB}{220, 38, 38}
+\definecolor{t5gold}{RGB}{217, 119, 6}
+\definecolor{slatecolor}{RGB}{100, 116, 139}
+\definecolor{gridgray}{RGB}{226, 232, 240}
+\definecolor{textdark}{RGB}{30, 41, 59}
+\definecolor{textmuted}{RGB}{71, 85, 105}
+
+\begin{document}
+\begin{tikzpicture}[font=\sffamily]
+\begin{axis}[
+    width=19.2cm,
+    height=8.4cm,
+    xmin=-0.55, xmax=16.75,
+    ymin=10.35, ymax=18.25,
+    ylabel={\small Kelime Hata Oranı — WER (\%) $\downarrow$},
+    ylabel style={text=textdark, font=\sffamily\small\bfseries},
+    xtick={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16},
+    xticklabels={
+        \texttt{t0},
+        \textbf{\texttt{t1-ta}},
+        \texttt{t1-sa},
+        \texttt{t1-pa},
+        \texttt{t1-ma},
+        \textbf{\texttt{t1-ng}},
+        \texttt{t2-ng-ta},
+        \texttt{t3-ctx},
+        \textcolor{postcorrred}{\textbf{\texttt{t4-postcorr}}},
+        \textbf{\texttt{t4-lora}},
+        \texttt{t1-lora},
+        \texttt{t1-mlp-lora},
+        \texttt{t1-preproc},
+        \texttt{t1-feat-aug},
+        \texttt{t1-tail-aug},
+        \texttt{t1-tail+lora},
+        \textcolor{t5gold}{\textbf{\texttt{t5 (Nihai)}}}
+    },
+    xticklabel style={font=\sffamily\scriptsize, rotate=30, anchor=east, text=textdark},
+    ytick={11, 12, 13, 14, 15, 16, 17, 18},
+    yticklabel style={font=\sffamily\scriptsize, text=textmuted},
+    ymajorgrids=true,
+    grid style={dashed, draw=gridgray},
+    legend style={
+        at={(0.5, 1.03)},
+        anchor=south,
+        legend columns=4,
+        font=\sffamily\scriptsize,
+        fill=white,
+        draw=gridgray,
+        rounded corners=3pt,
+        /tikz/every even column/.style={column sep=10pt}
+    },
+    axis on top=false,
+    clip=false
+]
+    % Soft chronological phase background bands
+    \fill[issaiblue!5]    (axis cs:-0.55, 10.35) rectangle (axis cs:5.50, 18.25);
+    \fill[cvgreen!6]      (axis cs:5.50,  10.35) rectangle (axis cs:9.50, 18.25);
+    \fill[slatecolor!8]   (axis cs:9.50,  10.35) rectangle (axis cs:11.50, 18.25);
+    \fill[t5gold!7]       (axis cs:11.50, 10.35) rectangle (axis cs:16.75, 18.25);
+
+    % Subtle vertical phase dividers
+    \draw[slatecolor!45, dashed, line width=0.6pt] (axis cs:5.50, 10.35) -- (axis cs:5.50, 18.25);
+    \draw[slatecolor!45, dashed, line width=0.6pt] (axis cs:9.50, 10.35) -- (axis cs:9.50, 18.25);
+    \draw[slatecolor!45, dashed, line width=0.6pt] (axis cs:11.50, 10.35) -- (axis cs:11.50, 18.25);
+
+    % Phase header banners cleanly at top of each band (no overlap with legend!)
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, fill=white, draw=issaiblue!45, rounded corners=2pt, inner xsep=4pt, inner ysep=1.8pt]
+        at (axis cs:2.48, 17.82) {FAZ 1A: Taban (\texttt{t0}) + 5 Özgün Dikkat/Temsil};
+    \node[font=\sffamily\tiny\bfseries, text=cvgreen!85!black, fill=white, draw=cvgreen!55, rounded corners=2pt, inner xsep=4pt, inner ysep=1.8pt]
+        at (axis cs:7.50, 17.82) {FAZ 1B: Birleştirme, Bağlam, PostCorr \& LoRA};
+    \node[font=\sffamily\tiny\bfseries, text=slatecolor!90!black, fill=white, draw=slatecolor!55, rounded corners=2pt, inner xsep=4pt, inner ysep=1.8pt]
+        at (axis cs:10.50, 17.82) {Kontrol};
+    \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black, fill=white, draw=t5gold!65, rounded corners=2pt, inner xsep=4pt, inner ysep=1.8pt]
+        at (axis cs:14.12, 17.82) {FAZ 2: Veri Çoğaltma + LoRA $\rightarrow$ Zirve (\texttt{t5})};
+
+    % Horizontal reference lines
+    \draw[postcorrred!65, densely dashed, line width=0.9pt] (axis cs:-0.55, 14.89) -- (axis cs:16.75, 14.89);
+    \node[anchor=south east, font=\sffamily\tiny\bfseries, text=postcorrred!85!black, fill=white, fill opacity=0.9, text opacity=1, inner sep=1.5pt]
+        at (axis cs:16.65, 14.96) {Oyucu ve ark. (2026) ISSAI WER: \%14,89};
+
+    \draw[slatecolor!65, dotted, line width=0.9pt] (axis cs:-0.55, 13.22) -- (axis cs:16.75, 13.22);
+    \node[anchor=south east, font=\sffamily\tiny, text=slatecolor!90!black, fill=white, fill opacity=0.9, text opacity=1, inner sep=1.2pt]
+        at (axis cs:16.65, 13.28) {\texttt{t0} Taban: \%13,22};
+
+    % Series 1: ISSAI_TSC_218 In-Domain Test WER (%) — all 17 chronological steps
+    \addplot[
+        color=issaiblue,
+        line width=1.45pt,
+        mark=*,
+        mark size=2.6pt,
+        mark options={fill=issaiblue, draw=white, line width=0.5pt}
+    ] coordinates {
+        (0, 13.22)
+        (1, 12.56)
+        (2, 13.19)
+        (3, 13.05)
+        (4, 13.28)
+        (5, 12.49)
+        (6, 12.36)
+        (7, 12.27)
+        (8, 13.60)
+        (9, 11.53)
+        (10, 11.78)
+        (11, 11.99)
+        (12, 13.29)
+        (13, 13.17)
+        (14, 13.17)
+        (15, 11.58)
+        (16, 11.43)
+    };
+    \addlegendentry{ISSAI\_TSC\_218 (Alan-İçi WER \%)}
+
+    % Series 2: Common Voice 27 Turkish Zero-Shot WER (%) — 13 evaluated models
+    \addplot[
+        color=cvgreen,
+        line width=1.25pt,
+        densely dashdotted,
+        mark=square*,
+        mark size=2.4pt,
+        mark options={fill=cvgreen, draw=white, line width=0.5pt}
+    ] coordinates {
+        (0, 14.87)
+        (2, 15.00)
+        (3, 15.30)
+        (5, 14.33)
+        (6, 14.04)
+        (7, 14.10)
+        (8, 16.99)
+        (9, 13.16)
+        (10, 13.27)
+        (11, 13.41)
+        (14, 14.56)
+        (15, 12.82)
+        (16, 12.75)
+    };
+    \addlegendentry{Common Voice 27 TR (Sıfır-Örnekli WER \%)}
+
+    % Special highlight markers: postcorr spike (red) & t5 peak (gold star)
+    \addplot[only marks, mark=triangle*, mark size=4.2pt, mark options={fill=postcorrred, draw=white, line width=0.6pt}]
+        coordinates {(8, 13.60) (8, 16.99)};
+    \addlegendentry{Gerileme / Çöküş (\texttt{postcorr})}
+
+    \addplot[only marks, mark=star, mark size=5.2pt, mark options={fill=t5gold, draw=t5gold!80!black, line width=0.7pt}]
+        coordinates {(16, 11.43) (16, 12.75)};
+    \addlegendentry{Nihai Zirve (\texttt{t5})}
+
+    % Data value labels — ISSAI (blue)
+    \node[font=\sffamily\tiny\bfseries, text=slatecolor!90!black, anchor=north] at (axis cs:0, 13.10) {13,22};
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!95!black, anchor=north] at (axis cs:1, 12.42) {12,56};
+    \node[font=\sffamily\tiny, text=textmuted, anchor=north] at (axis cs:2, 13.07) {13,19};
+    \node[font=\sffamily\tiny, text=textmuted, anchor=north] at (axis cs:3, 12.93) {13,05};
+    \node[font=\sffamily\tiny, text=textmuted, anchor=north] at (axis cs:4, 13.16) {13,28};
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!95!black, anchor=north] at (axis cs:5, 12.35) {12,49};
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, anchor=north] at (axis cs:6, 12.22) {12,36};
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, anchor=north] at (axis cs:7, 12.13) {12,27};
+    \node[font=\sffamily\tiny\bfseries, text=postcorrred, anchor=south] at (axis cs:8, 13.72) {13,60};
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!95!black, anchor=north] at (axis cs:9, 11.39) {11,53};
+    \node[font=\sffamily\tiny, text=textdark, anchor=north] at (axis cs:10, 11.64) {11,78};
+    \node[font=\sffamily\tiny, text=textdark, anchor=north] at (axis cs:11, 11.85) {11,99};
+    \node[font=\sffamily\tiny, text=textmuted, anchor=north] at (axis cs:12, 13.16) {13,29};
+    \node[font=\sffamily\tiny, text=textmuted, anchor=north] at (axis cs:13, 13.03) {13,17};
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, anchor=north east] at (axis cs:14.08, 13.04) {13,17};
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, anchor=north] at (axis cs:15, 11.44) {11,58};
+    \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black, anchor=south] at (axis cs:16, 11.62) {\textbf{11,43}};
+
+    % Data value labels — CV-TR (green)
+    \node[font=\sffamily\tiny, text=cvgreen!85!black, anchor=south] at (axis cs:0, 14.97) {14,87};
+    \node[font=\sffamily\tiny, text=cvgreen!85!black, anchor=south] at (axis cs:2, 15.10) {15,00};
+    \node[font=\sffamily\tiny, text=cvgreen!85!black, anchor=south] at (axis cs:3, 15.40) {15,30};
+    \node[font=\sffamily\tiny\bfseries, text=cvgreen!85!black, anchor=south] at (axis cs:5, 14.43) {14,33};
+    \node[font=\sffamily\tiny, text=cvgreen!85!black, anchor=south] at (axis cs:6, 14.15) {14,04};
+    \node[font=\sffamily\tiny, text=cvgreen!85!black, anchor=south east] at (axis cs:7.02, 14.18) {14,10};
+    \node[font=\sffamily\tiny\bfseries, text=postcorrred, anchor=west] at (axis cs:8.22, 16.99) {16,99 (Alan Çöküşü)};
+    \node[font=\sffamily\tiny\bfseries, text=cvgreen!85!black, anchor=north west] at (axis cs:9.04, 13.10) {13,16};
+    \node[font=\sffamily\tiny, text=cvgreen!85!black, anchor=south] at (axis cs:10, 13.38) {13,27};
+    \node[font=\sffamily\tiny, text=cvgreen!85!black, anchor=south] at (axis cs:11, 13.52) {13,41};
+    \node[font=\sffamily\tiny\bfseries, text=cvgreen!85!black, anchor=north east] at (axis cs:13.95, 14.48) {14,56};
+    \node[font=\sffamily\tiny\bfseries, text=cvgreen!85!black, anchor=south west] at (axis cs:15.03, 12.88) {12,82};
+    \node[font=\sffamily\tiny\bfseries, text=cvgreen!85!black, anchor=south] at (axis cs:16, 12.92) {\textbf{12,75}};
+
+    % Story callout badges — zero overlap!
+    \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, fill=white, draw=issaiblue!60, rounded corners=2.5pt, inner sep=2.2pt, align=center]
+        (leap1) at (axis cs:1.45, 11.15) {1. Büyük Sıçrama\\(\texttt{t1-ta}: $-$0,66 WER)};
+    \draw[-{Stealth[length=4pt]}, issaiblue!75, line width=0.7pt] (leap1.north) -- (axis cs:1.05, 12.02);
+
+    \node[font=\sffamily\tiny\bfseries, text=cvgreen!85!black, fill=white, draw=cvgreen!65, rounded corners=2.5pt, inner sep=2.2pt, align=center]
+        (leap2) at (axis cs:6.75, 10.72) {2. Büyük Sıçrama (+LoRA: $-$0,74 WER)};
+    \draw[-{Stealth[length=4pt]}, cvgreen!80, line width=0.7pt] (leap2.east) -- (axis cs:8.85, 11.42);
+
+    \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black, fill=t5gold!12, draw=t5gold!80, rounded corners=2.5pt, inner sep=2.2pt, align=center]
+        (peak) at (axis cs:13.35, 10.72) {Nihai Zirve \texttt{t5}: \%11,43 (ISSAI) / \%12,75 (CV-TR)};
+    \draw[-{Stealth[length=4pt]}, t5gold!90!black, line width=0.75pt] (peak.east) -- (axis cs:15.88, 11.35);
+\end{axis}
+\end{tikzpicture}
+\end{document}

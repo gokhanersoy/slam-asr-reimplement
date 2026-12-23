@@ -1,0 +1,154 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{positioning, calc}
+
+% Shared paper palette
+\definecolor{gazinavy}{RGB}{11, 53, 105}
+\definecolor{textdark}{RGB}{30, 41, 59}
+\definecolor{textmuted}{RGB}{71, 85, 105}
+\definecolor{cellgood}{RGB}{209, 250, 229}      % Soft emerald (best)
+\definecolor{cellmidgood}{RGB}{224, 242, 254}   % Soft sky blue (good)
+\definecolor{cellwarn}{RGB}{254, 243, 199}      % Soft amber (moderate)
+\definecolor{cellbad}{RGB}{254, 226, 226}       % Soft rose (weak)
+\definecolor{cellworst}{RGB}{254, 202, 202}     % Deeper rose (collapse/hard)
+\definecolor{diagborder}{RGB}{15, 118, 110}     % Teal border for in-domain diagonal
+\definecolor{goldborder}{RGB}{217, 119, 6}      % Gold highlight for ZS beating in-domain
+
+\begin{document}
+\begin{tikzpicture}[font=\sffamily]
+
+% =========================================================================
+% PANEL (a): 3x3 Cross-Corpus WER (%) Matrix
+% =========================================================================
+\begin{scope}[local bounding box=panelA]
+  \node[font=\sffamily\small\bfseries, text=textdark] at (3.45, 4.15)
+    {(a) Tri-Corpus Word Error Rate — WER (\%) $\downarrow$};
+
+  % Column headers
+  \node[font=\sffamily\scriptsize\bfseries, text=textmuted, align=center] at (1.15, 3.45) {ISSAI\_TSC\_218\\[-1pt]\tiny (3,484 utt.)};
+  \node[font=\sffamily\scriptsize\bfseries, text=textmuted, align=center] at (3.45, 3.45) {CV-TR 27.0\\[-1pt]\tiny (11,874 utt.)};
+  \node[font=\sffamily\scriptsize\bfseries, text=textmuted, align=center] at (5.75, 3.45) {METU 1.0\\[-1pt]\tiny (Clean / In-Dom.)};
+
+  % Row labels
+  \node[anchor=east, font=\sffamily\scriptsize\bfseries, text=textdark, align=right] at (-0.15, 2.40) {ISSAI\_TSC\_218\\[-1pt]\tiny (209.6 h train)};
+  \node[anchor=east, font=\sffamily\scriptsize\bfseries, text=textdark, align=right] at (-0.15, 1.25) {CV-TR 27.0\\[-1pt]\tiny (45.1 h train)};
+  \node[anchor=east, font=\sffamily\scriptsize\bfseries, text=textdark, align=right] at (-0.15, 0.10) {METU 1.0\\[-1pt]\tiny (4.33 h train)};
+
+  % Row 0 (ISSAI-trained): 11.43 (In-Dom), 12.75 (ZS < In-Dom!), 14.46 (ZS clean; 15.52 raw)
+  \filldraw[fill=cellgood, draw=diagborder, line width=1.4pt, rounded corners=3pt] (0.05, 1.90) rectangle (2.25, 2.90);
+  \node[font=\sffamily\small\bfseries, text=diagborder!90!black] at (1.15, 2.52) {11.43\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (1.15, 2.15) {In-Domain};
+
+  \filldraw[fill=cellgood!80!cellmidgood, draw=goldborder, line width=1.3pt, rounded corners=3pt] (2.35, 1.90) rectangle (4.55, 2.90);
+  \node[font=\sffamily\small\bfseries, text=goldborder!90!black] at (3.45, 2.52) {12.75\%$\star$};
+  \node[font=\sffamily\tiny\bfseries, text=goldborder!90!black] at (3.45, 2.15) {ZS $<$ In-Dom.};
+
+  \filldraw[fill=cellmidgood, draw=textmuted!40, line width=0.7pt, rounded corners=3pt] (4.65, 1.90) rectangle (6.85, 2.90);
+  \node[font=\sffamily\small\bfseries, text=textdark] at (5.75, 2.52) {14.46\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (5.75, 2.15) {ZS (15.52\% raw)};
+
+  % Row 1 (CV-TR-trained): 21.69 (ZS), 13.41 (In-Dom), 17.42 (ZS clean; 18.46 raw)
+  \filldraw[fill=cellwarn, draw=textmuted!40, line width=0.7pt, rounded corners=3pt] (0.05, 0.75) rectangle (2.25, 1.75);
+  \node[font=\sffamily\small\bfseries, text=textdark] at (1.15, 1.37) {21.69\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (1.15, 1.00) {Zero-Shot};
+
+  \filldraw[fill=cellmidgood, draw=diagborder, line width=1.4pt, rounded corners=3pt] (2.35, 0.75) rectangle (4.55, 1.75);
+  \node[font=\sffamily\small\bfseries, text=diagborder!90!black] at (3.45, 1.37) {13.41\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (3.45, 1.00) {In-Domain};
+
+  \filldraw[fill=cellwarn!65!white, draw=textmuted!40, line width=0.7pt, rounded corners=3pt] (4.65, 0.75) rectangle (6.85, 1.75);
+  \node[font=\sffamily\small\bfseries, text=textdark] at (5.75, 1.37) {17.42\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (5.75, 1.00) {ZS (18.46\% raw)};
+
+  % Row 2 (METU-trained): 41.11 (ZS), 30.77 (ZS), 8.38 (In-Dom, beats Gormez+LM!)
+  \filldraw[fill=cellworst, draw=red!50!black, line width=0.7pt, rounded corners=3pt] (0.05, -0.40) rectangle (2.25, 0.60);
+  \node[font=\sffamily\small\bfseries, text=red!75!black] at (1.15, 0.22) {41.11\%};
+  \node[font=\sffamily\tiny, text=red!65!black] at (1.15, -0.15) {Zero-Shot};
+
+  \filldraw[fill=cellbad, draw=red!40, line width=0.7pt, rounded corners=3pt] (2.35, -0.40) rectangle (4.55, 0.60);
+  \node[font=\sffamily\small\bfseries, text=red!70!black] at (3.45, 0.22) {30.77\%};
+  \node[font=\sffamily\tiny, text=red!60!black] at (3.45, -0.15) {Zero-Shot (100\% match)};
+
+  \filldraw[fill=cellgood, draw=diagborder, line width=1.5pt, rounded corners=3pt] (4.65, -0.40) rectangle (6.85, 0.60);
+  \node[font=\sffamily\small\bfseries, text=diagborder!90!black] at (5.75, 0.22) {8.38\%};
+  \node[font=\sffamily\tiny\bfseries, text=diagborder!90!black] at (5.75, -0.15) {In-Dom (8.03\% sp.)};
+
+  % Axis captions
+  \node[font=\sffamily\tiny\bfseries, text=textmuted] at (3.45, -0.78) {Evaluation Corpus (Test Split) $\longrightarrow$};
+  \node[font=\sffamily\tiny\bfseries, text=textmuted, rotate=90] at (-2.48, 1.25) {Training Corpus (\texttt{t5})};
+\end{scope}
+
+% =========================================================================
+% PANEL (b): 3x3 Cross-Corpus CER (%) Matrix
+% =========================================================================
+\begin{scope}[shift={(8.45, 0)}, local bounding box=panelB]
+  \node[font=\sffamily\small\bfseries, text=textdark] at (3.45, 4.15)
+    {(b) Tri-Corpus Character Error Rate — CER (\%) $\downarrow$};
+
+  % Column headers
+  \node[font=\sffamily\scriptsize\bfseries, text=textmuted, align=center] at (1.15, 3.45) {ISSAI\_TSC\_218\\[-1pt]\tiny (3,484 utt.)};
+  \node[font=\sffamily\scriptsize\bfseries, text=textmuted, align=center] at (3.45, 3.45) {CV-TR 27.0\\[-1pt]\tiny (11,874 utt.)};
+  \node[font=\sffamily\scriptsize\bfseries, text=textmuted, align=center] at (5.75, 3.45) {METU 1.0\\[-1pt]\tiny (Clean / In-Dom.)};
+
+  % Row 0 (ISSAI-trained): 3.21, 3.17, 2.29 (3.31 raw)
+  \filldraw[fill=cellgood, draw=diagborder, line width=1.4pt, rounded corners=3pt] (0.05, 1.90) rectangle (2.25, 2.90);
+  \node[font=\sffamily\small\bfseries, text=diagborder!90!black] at (1.15, 2.52) {3.21\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (1.15, 2.15) {In-Domain};
+
+  \filldraw[fill=cellgood!80!cellmidgood, draw=goldborder, line width=1.3pt, rounded corners=3pt] (2.35, 1.90) rectangle (4.55, 2.90);
+  \node[font=\sffamily\small\bfseries, text=goldborder!90!black] at (3.45, 2.52) {3.17\%$\star$};
+  \node[font=\sffamily\tiny\bfseries, text=goldborder!90!black] at (3.45, 2.15) {ZS $<$ In-Dom.};
+
+  \filldraw[fill=cellgood, draw=textmuted!40, line width=0.7pt, rounded corners=3pt] (4.65, 1.90) rectangle (6.85, 2.90);
+  \node[font=\sffamily\small\bfseries, text=diagborder!90!black] at (5.75, 2.52) {2.29\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (5.75, 2.15) {ZS (3.31\% raw)};
+
+  % Row 1 (CV-TR-trained): 8.78, 3.81, 3.18 (4.20 raw)
+  \filldraw[fill=cellwarn, draw=textmuted!40, line width=0.7pt, rounded corners=3pt] (0.05, 0.75) rectangle (2.25, 1.75);
+  \node[font=\sffamily\small\bfseries, text=textdark] at (1.15, 1.37) {8.78\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (1.15, 1.00) {Zero-Shot};
+
+  \filldraw[fill=cellmidgood, draw=diagborder, line width=1.4pt, rounded corners=3pt] (2.35, 0.75) rectangle (4.55, 1.75);
+  \node[font=\sffamily\small\bfseries, text=diagborder!90!black] at (3.45, 1.37) {3.81\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (3.45, 1.00) {In-Domain};
+
+  \filldraw[fill=cellmidgood, draw=textmuted!40, line width=0.7pt, rounded corners=3pt] (4.65, 0.75) rectangle (6.85, 1.75);
+  \node[font=\sffamily\small\bfseries, text=textdark] at (5.75, 1.37) {3.18\%};
+  \node[font=\sffamily\tiny, text=textmuted] at (5.75, 1.00) {ZS (4.20\% raw)};
+
+  % Row 2 (METU-trained): 21.97, 11.35, 2.57
+  \filldraw[fill=cellworst, draw=red!50!black, line width=0.7pt, rounded corners=3pt] (0.05, -0.40) rectangle (2.25, 0.60);
+  \node[font=\sffamily\small\bfseries, text=red!75!black] at (1.15, 0.22) {21.97\%};
+  \node[font=\sffamily\tiny, text=red!65!black] at (1.15, -0.15) {Zero-Shot};
+
+  \filldraw[fill=cellbad, draw=red!40, line width=0.7pt, rounded corners=3pt] (2.35, -0.40) rectangle (4.55, 0.60);
+  \node[font=\sffamily\small\bfseries, text=red!70!black] at (3.45, 0.22) {11.35\%};
+  \node[font=\sffamily\tiny, text=red!60!black] at (3.45, -0.15) {Zero-Shot};
+
+  \filldraw[fill=cellgood, draw=diagborder, line width=1.5pt, rounded corners=3pt] (4.65, -0.40) rectangle (6.85, 0.60);
+  \node[font=\sffamily\small\bfseries, text=diagborder!90!black] at (5.75, 0.22) {2.57\%};
+  \node[font=\sffamily\tiny\bfseries, text=diagborder!90!black] at (5.75, -0.15) {In-Domain (No LM)};
+
+  % Macro average badges on the right of panel B
+  \node[anchor=west, font=\sffamily\tiny\bfseries, text=diagborder!90!black, fill=cellgood!60, draw=diagborder!70, rounded corners=2.5pt, inner sep=3pt, align=center]
+      at (7.10, 2.40) {3-Corpus Mean\\12.88\% WER / 2.89\% CER};
+  \node[anchor=west, font=\sffamily\tiny\bfseries, text=textdark, fill=cellwarn!60, draw=textmuted!50, rounded corners=2.5pt, inner sep=3pt, align=center]
+      at (7.10, 1.25) {3-Corpus Mean\\17.51\% WER / 5.26\% CER};
+  \node[anchor=west, font=\sffamily\tiny\bfseries, text=red!75!black, fill=cellbad!70, draw=red!50, rounded corners=2.5pt, inner sep=3pt, align=center]
+      at (7.10, 0.10) {3-Corpus Mean\\26.75\% WER / 11.96\% CER};
+
+  \node[font=\sffamily\tiny\bfseries, text=textmuted] at (3.45, -0.78) {Evaluation Corpus (Test Split) $\longrightarrow$};
+\end{scope}
+
+% Shared legend bar at bottom
+\node[font=\sffamily\tiny, text=textmuted, align=center] at (7.55, -1.28) {
+  \tikz\draw[fill=cellgood, draw=diagborder, line width=1.1pt] (0,0) rectangle (0.28,0.18); In-Domain Supervised (Diagonal) \qquad
+  \tikz\draw[fill=cellgood!80!cellmidgood, draw=goldborder, line width=1.1pt] (0,0) rectangle (0.28,0.18); $\star$ Zero-Shot Outperforms In-Domain \qquad
+  \tikz\draw[fill=cellworst, draw=red!50!black, line width=0.7pt] (0,0) rectangle (0.28,0.18); Asymmetric Clean-to-Noisy Shift
+};
+
+\end{tikzpicture}
+\end{document}

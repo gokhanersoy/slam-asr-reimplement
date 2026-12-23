@@ -1,0 +1,183 @@
+\documentclass[tikz,border=12pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+
+\usetikzlibrary{positioning, shapes.geometric, arrows.meta, calc, backgrounds, fit, decorations.pathreplacing}
+
+% Color definitions
+\definecolor{frozenbg}{RGB}{235, 243, 250}
+\definecolor{frozenborder}{RGB}{43, 114, 186}
+\definecolor{frozentech}{RGB}{15, 60, 110}
+
+\definecolor{trainbg}{RGB}{254, 243, 235}
+\definecolor{trainborder}{RGB}{227, 100, 20}
+\definecolor{traintech}{RGB}{140, 50, 5}
+
+\definecolor{layerbg}{RGB}{245, 247, 250}
+\definecolor{layerborder}{RGB}{120, 140, 160}
+
+\definecolor{accentbg}{RGB}{230, 248, 245}
+\definecolor{accentborder}{RGB}{38, 166, 154}
+
+\definecolor{textdark}{RGB}{30, 41, 59}
+\definecolor{textmuted}{RGB}{100, 116, 139}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily,
+    node distance=1.2cm and 1.5cm,
+    >=Stealth,
+    box/.style={
+        draw=layerborder,
+        line width=1.1pt,
+        fill=layerbg,
+        rounded corners=6pt,
+        inner sep=8pt,
+        align=center,
+        text=textdark
+    },
+    frozenbox/.style={
+        draw=frozenborder,
+        line width=1.3pt,
+        fill=frozenbg,
+        rounded corners=6pt,
+        inner sep=9pt,
+        align=center,
+        text=textdark
+    },
+    trainbox/.style={
+        draw=trainborder,
+        line width=1.3pt,
+        fill=trainbg,
+        rounded corners=6pt,
+        inner sep=9pt,
+        align=center,
+        text=textdark
+    },
+    accentbox/.style={
+        draw=accentborder,
+        line width=1.3pt,
+        fill=accentbg,
+        rounded corners=6pt,
+        inner sep=8pt,
+        align=center,
+        text=textdark
+    },
+    badgetrain/.style={
+        fill=trainborder,
+        text=white,
+        font=\bfseries\scriptsize,
+        rounded corners=3pt,
+        inner sep=2.5pt
+    },
+    badgefrozen/.style={
+        fill=frozenborder,
+        text=white,
+        font=\bfseries\scriptsize,
+        rounded corners=3pt,
+        inner sep=2.5pt
+    },
+    conn/.style={
+        ->,
+        line width=1.3pt,
+        draw=textdark!80
+    },
+    dimlabel/.style={
+        font=\scriptsize\itshape,
+        text=textmuted,
+        fill=white,
+        inner sep=1.5pt,
+        rounded corners=2pt
+    }
+]
+
+    % Row 1: Audio Input & Encoder
+    \node (audio) [box, fill=white] {
+        \textbf{Raw Speech Audio} $X^S$\\
+        \scriptsize 16 kHz Single-Channel Waveform
+    };
+
+    \node (encoder) [frozenbox, right=1.6cm of audio] {
+        \begin{tabular}{c}
+            \textbf{Speech Foundation Encoder $f_{\text{enc}}$} \\
+            \small (Whisper-Large-v3, 32 Transformer Layers) \\
+            \scriptsize Log-Mel Filterbank + Conv1D Stride 2 \\
+            \scriptsize Frame Rate: 50 Hz, $d_{\text{enc}} = 1280$
+        \end{tabular}
+    };
+    \node at ([yshift=-2mm]encoder.north west) [badgefrozen, anchor=west] {FROZEN};
+
+    % Row 2: Stride Downsampling & Projector
+    \node (downsample) [box, right=1.6cm of encoder] {
+        \textbf{Temporal Concatenation}\\
+        \textbf{Downsampling ($k=5$)}\\
+        \scriptsize $z_i^S = \bigoplus_{m=0}^4 h_{5i+m}^S$\\
+        \scriptsize Frame Rate: 10 Hz ($N = \lfloor T/5 \rfloor$)
+    };
+
+    \node (projector) [trainbox, below=1.8cm of downsample] {
+        \begin{tabular}{c}
+            \textbf{Trainable Cross-Modal Projector $g_\phi$} \\
+            \textbf{(Dual-Branch Context-Aware / Linear)} \\
+            \scriptsize Local 1D Gated Depthwise Conv + Global 4-Head Attention \\
+            \scriptsize Projection: $\mathbb{R}^{6400} \to \mathbb{R}^{4096}$
+        \end{tabular}
+    };
+    \node at ([yshift=-2mm]projector.north west) [badgetrain, anchor=west] {TRAINABLE};
+
+    % Assembly
+    \node (assembly) [accentbox, left=1.6cm of projector] {
+        \textbf{Multimodal Sequence Assembly}\\
+        \scriptsize $\text{Input} = [E^P_{\text{prefix}} \, ; \, E^S \, ; \, E^P_{\text{suffix}} \, ; \, E^T]$\\
+        \scriptsize Instruction Prompt + Projected Acoustic Embeddings
+    };
+
+    % LLM Backbone
+    \node (llm) [frozenbox, left=1.6cm of assembly] {
+        \begin{tabular}{c}
+            \textbf{Autoregressive LLM Backbone} \\
+            \textbf{(LLaMA-3-8B-Instruct, 32 Layers)} \\
+            \scriptsize Frozen Weights $\theta_0$ (4-bit NF4 Double Quantized) \\
+            \scriptsize Hidden Dim: $d_{\text{llm}} = 4096$
+        \end{tabular}
+    };
+    \node at ([yshift=-2mm]llm.north west) [badgefrozen, anchor=west] {FROZEN (4-bit)};
+
+    % LoRA Sub-box inside / adjacent to LLM
+    \node (lora) [trainbox, below=0.8cm of llm, minimum width=5.5cm] {
+        \textbf{Low-Rank Adaptation (LoRA) Adapters}\\
+        \scriptsize Trainable Projections on $W_q, W_k, W_v, W_o$ ($r=32, \alpha=64$)\\
+        \scriptsize Updates only \textbf{47.6M parameters (0.57\%)} of LLM
+    };
+    \node at ([yshift=-2mm]lora.north west) [badgetrain, anchor=west] {TRAINABLE (0.57\%)};
+
+    % Output
+    \node (output) [box, fill=white, below=1.8cm of assembly] {
+        \textbf{Turkish Speech Transcription}\\
+        \scriptsize Generated Token by Token via Beam Search ($B=4$)\\
+        \small \textit{``Bugün hava çok güzel\dots''}
+    };
+
+    % Connections
+    \draw [conn] (audio) -- node[dimlabel, above] {$X^S \in \mathbb{R}^L$} (encoder);
+    \draw [conn] (encoder) -- node[dimlabel, above] {$H^S \in \mathbb{R}^{T \times 1280}$} (downsample);
+    \draw [conn] (downsample) -- node[dimlabel, right] {$Z^S \in \mathbb{R}^{N \times 6400}$} (projector);
+    \draw [conn] (projector) -- node[dimlabel, above] {$E^S \in \mathbb{R}^{N \times 4096}$} (assembly);
+    \draw [conn] (assembly) -- node[dimlabel, above] {$\text{Input} \in \mathbb{R}^{L_{\text{tot}} \times 4096}$} (llm);
+    \draw [conn, dashed, draw=trainborder] (lora.north) -- (llm.south);
+    \draw [conn] (llm.south east) to[out=-45, in=180] (output.west);
+    \draw [conn] (assembly.south) -- (output.north);
+
+    % Legend
+    \begin{scope}[shift={([yshift=-0.4cm]lora.south west)}]
+        \node [badgefrozen, anchor=west] (legf) at (0, 0) {FROZEN};
+        \node [font=\scriptsize, right=2mm of legf, text=textdark] {Frozen Pre-trained Weights};
+        
+        \node [badgetrain, right=3.5cm of legf] (legt) {TRAINABLE};
+        \node [font=\scriptsize, right=2mm of legt, text=textdark] {Trained Parameters (Projector + LoRA $\approx$ 0.57\%)};
+    \end{scope}
+
+\end{tikzpicture}
+\end{document}

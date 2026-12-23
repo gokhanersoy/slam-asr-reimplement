@@ -1,0 +1,177 @@
+\documentclass[tikz,border=12pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+
+\usetikzlibrary{positioning, shapes.geometric, arrows.meta, calc, backgrounds, fit, decorations.pathreplacing}
+
+% Palette
+\definecolor{localbg}{RGB}{236, 253, 245}
+\definecolor{localborder}{RGB}{16, 185, 129}
+\definecolor{localtech}{RGB}{6, 95, 70}
+
+\definecolor{globalbg}{RGB}{239, 246, 255}
+\definecolor{globalborder}{RGB}{59, 130, 246}
+\definecolor{globaltech}{RGB}{30, 64, 175}
+
+\definecolor{fusebg}{RGB}{254, 242, 242}
+\definecolor{fuseborder}{RGB}{239, 68, 68}
+\definecolor{fusetech}{RGB}{153, 27, 27}
+
+\definecolor{boxbg}{RGB}{248, 250, 252}
+\definecolor{boxborder}{RGB}{148, 163, 184}
+\definecolor{textdark}{RGB}{15, 23, 42}
+\definecolor{textmuted}{RGB}{71, 85, 105}
+
+\begin{document}
+\begin{tikzpicture}[
+    font=\sffamily,
+    node distance=0.9cm and 1.2cm,
+    >=Stealth,
+    basebox/.style={
+        draw=boxborder,
+        line width=1.1pt,
+        fill=boxbg,
+        rounded corners=5pt,
+        inner sep=7pt,
+        align=center,
+        text=textdark
+    },
+    localbox/.style={
+        draw=localborder,
+        line width=1.2pt,
+        fill=localbg,
+        rounded corners=5pt,
+        inner sep=7pt,
+        align=center,
+        text=textdark
+    },
+    globalbox/.style={
+        draw=globalborder,
+        line width=1.2pt,
+        fill=globalbg,
+        rounded corners=5pt,
+        inner sep=7pt,
+        align=center,
+        text=textdark
+    },
+    fusebox/.style={
+        draw=fuseborder,
+        line width=1.2pt,
+        fill=fusebg,
+        rounded corners=5pt,
+        inner sep=7pt,
+        align=center,
+        text=textdark
+    },
+    conn/.style={
+        ->,
+        line width=1.2pt,
+        draw=textdark!80
+    },
+    tag/.style={
+        font=\bfseries\scriptsize,
+        rounded corners=3pt,
+        inner sep=2.5pt
+    }
+]
+
+    % Input
+    \node (input) [basebox, fill=white, minimum width=8cm] {
+        \textbf{Downsampled Acoustic Tokens} $Z^S \in \mathbb{R}^{N \times (k \cdot d_{\text{enc}})}$\\
+        \scriptsize $N = \lfloor T/5 \rfloor$ Frames (10 Hz), Feature Dimension: $6400$
+    };
+
+    % Split point
+    \coordinate [below=0.6cm of input] (split);
+
+    % LOCAL BRANCH (LEFT)
+    \node (conv1) [localbox, below left=0.8cm and 0.4cm of split, minimum width=4.5cm] {
+        \textbf{1D Depthwise Separable Conv}\\
+        \scriptsize Kernel Size $K=5$, Stride $1$, Padding $2$\\
+        \scriptsize Channel-Independent Spatial Filtering
+    };
+
+    \node (glu) [localbox, below=0.6cm of conv1, minimum width=4.5cm] {
+        \textbf{Gated Linear Unit (GLU)}\\
+        \scriptsize $\sigma(\text{Conv1D}(Z)) \otimes \text{Conv1D}(Z)$\\
+        \scriptsize Dynamic Acoustic Information Gate
+    };
+
+    \node (ln_local) [localbox, below=0.6cm of glu, minimum width=4.5cm] {
+        \textbf{Layer Normalization}\\
+        \scriptsize $\text{LayerNorm}(Z_{\text{conv}}) \in \mathbb{R}^{N \times d_{\text{mid}}}$
+    };
+
+    \node (local_note) [below=0.2cm of ln_local, font=\scriptsize\itshape, text=localtech] {
+        $\hookrightarrow$ Captures local phonetics \& vowel harmony
+    };
+
+    % GLOBAL BRANCH (RIGHT)
+    \node (mhsa) [globalbox, below right=0.8cm and 0.4cm of split, minimum width=4.5cm] {
+        \textbf{Multi-Head Self-Attention}\\
+        \scriptsize $h = 4$ Heads, Key/Query Dim: $d_k = 1024$\\
+        \scriptsize Full Temporal Attention Matrix $N \times N$
+    };
+
+    \node (res) [globalbox, below=0.6cm of mhsa, minimum width=4.5cm] {
+        \textbf{Residual Connection \& Dropout}\\
+        \scriptsize $Z_{\text{attn}} = \text{Dropout}(\text{MHSA}(Z)) + Z$\\
+        \scriptsize Multi-Scale Temporal Gradient Flow
+    };
+
+    \node (ln_global) [globalbox, below=0.6cm of res, minimum width=4.5cm] {
+        \textbf{Layer Normalization}\\
+        \scriptsize $\text{LayerNorm}(Z_{\text{attn}}) \in \mathbb{R}^{N \times d_{\text{mid}}}$
+    };
+
+    \node (global_note) [below=0.2cm of ln_global, font=\scriptsize\itshape, text=globaltech] {
+        $\hookrightarrow$ Captures sentence prosody \& context
+    };
+
+    % Merge point
+    \coordinate (merge) at ($(ln_local.south)!0.5!(ln_global.south) + (0, -0.9cm)$);
+
+    % FUSION & PROJECTION
+    \node (fusion) [fusebox, below=0.2cm of merge, minimum width=8cm] {
+        \textbf{Gated Multimodal Fusion Mechanism}\\
+        \scriptsize $Z_{\text{fused}} = \text{LayerNorm}\big(\mathbf{g} \odot Z_{\text{local}} + (1 - \mathbf{g}) \odot Z_{\text{global}}\big)$\\
+        \scriptsize Learnable Soft Gating Vector $\mathbf{g} \in [0, 1]$
+    };
+
+    \node (proj) [fusebox, below=0.6cm of fusion, minimum width=8cm] {
+        \textbf{Linear Projection to LLM Latent Space}\\
+        \scriptsize $W_{\text{proj}} \in \mathbb{R}^{d_{\text{mid}} \times d_{\text{llm}}}$ ($4096$) + Bias $\mathbf{b}$\\
+        \scriptsize Matches LLaMA-3-8B Word Embedding Geometry
+    };
+
+    % Output
+    \node (output) [basebox, fill=white, below=0.6cm of proj, minimum width=8cm] {
+        \textbf{Aligned Multimodal Speech Embeddings} $E^S \in \mathbb{R}^{N \times 4096}$\\
+        \scriptsize Directly Fed as Token Inputs to Frozen LLM Backbone
+    };
+
+    % Wiring
+    \draw [line width=1.2pt, draw=textdark!80] (input.south) -- (split);
+    \draw [conn] (split) -| (conv1.north);
+    \draw [conn] (split) -| (mhsa.north);
+
+    \draw [conn] (conv1) -- (glu);
+    \draw [conn] (glu) -- (ln_local);
+
+    \draw [conn] (mhsa) -- (res);
+    \draw [conn] (res) -- (ln_global);
+
+    \draw [line width=1.2pt, draw=textdark!80] (ln_local.south) |- (fusion.160);
+    \draw [line width=1.2pt, draw=textdark!80] (ln_global.south) |- (fusion.20);
+
+    \draw [conn] (fusion) -- (proj);
+    \draw [conn] (proj) -- (output);
+
+    % Branch Headers
+    \node [above=0.2cm of conv1, localtech, font=\bfseries\footnotesize] {LOCAL PHONETIC BRANCH};
+    \node [above=0.2cm of mhsa, globaltech, font=\bfseries\footnotesize] {GLOBAL CONTEXTUAL BRANCH};
+
+\end{tikzpicture}
+\end{document}

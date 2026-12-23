@@ -1,0 +1,214 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning, calc}
+
+% Shared paper palette
+\definecolor{issaiblue}{RGB}{37, 99, 235}
+\definecolor{cvgreen}{RGB}{16, 185, 129}
+\definecolor{postcorrred}{RGB}{220, 38, 38}
+\definecolor{t5gold}{RGB}{217, 119, 6}
+\definecolor{slatecolor}{RGB}{100, 116, 139}
+\definecolor{gridgray}{RGB}{226, 232, 240}
+\definecolor{textdark}{RGB}{30, 41, 59}
+\definecolor{textmuted}{RGB}{71, 85, 105}
+
+\begin{document}
+\begin{tikzpicture}[font=\sffamily]
+
+    % =========================================================
+    % PANEL (a): In-Domain vs. Out-of-Domain Generalization Map
+    % =========================================================
+    \begin{axis}[
+        name=panelA,
+        width=8.6cm,
+        height=6.6cm,
+        xmin=11.15, xmax=13.95,
+        ymin=12.35, ymax=17.45,
+        xlabel={\footnotesize In-Domain ISSAI\_TSC\_218 Test WER (\%) $\downarrow$},
+        ylabel={\footnotesize Zero-Shot Out-of-Domain CV-TR WER (\%) $\downarrow$},
+        xlabel style={text=textdark},
+        ylabel style={text=textdark},
+        title={\small\textbf{(a) Cross-Corpus Generalization Map (13 Evaluated Models)}},
+        title style={text=textdark, yshift=2pt},
+        tick label style={font=\sffamily\scriptsize, text=textmuted},
+        grid=major,
+        grid style={dashed, draw=gridgray},
+        legend style={
+            font=\sffamily\tiny,
+            at={(0.02,0.98)},
+            anchor=north west,
+            draw=gridgray,
+            fill=white,
+            fill opacity=0.95,
+            rounded corners=2pt,
+            cells={anchor=west}
+        }
+    ]
+        % Subtle Pareto-optimal bottom-left shading
+        \fill[green!7] (axis cs:11.15, 12.35) rectangle (axis cs:12.16, 13.88);
+        \node[font=\sffamily\tiny\itshape\bfseries, text=cvgreen!75!black, anchor=north west]
+            at (axis cs:11.20, 13.83) {LoRA Pareto Region};
+
+        % Iso-gap reference lines: CV-TR = ISSAI + 1.5% and ISSAI + 2.5%
+        \addplot[slatecolor!55, densely dotted, line width=0.8pt, domain=11.15:13.95, forget plot] {x + 1.5};
+        \addplot[slatecolor!55, densely dotted, line width=0.8pt, domain=11.15:13.95, forget plot] {x + 2.5};
+        \node[font=\sffamily\tiny, text=slatecolor, rotate=27, anchor=south east] at (axis cs:13.90, 15.48) {$\Delta = +1.5\%$};
+        \node[font=\sffamily\tiny, text=slatecolor, rotate=27, anchor=south east] at (axis cs:13.22, 15.80) {$\Delta = +2.5\%$};
+
+        % Frozen LLM models
+        \addplot[only marks, mark=*, mark size=2.6pt, color=issaiblue, fill=issaiblue!80] coordinates {
+            (13.22, 14.87)
+            (13.19, 15.00)
+            (13.05, 15.30)
+            (13.17, 14.56)
+            (12.49, 14.33)
+            (12.36, 14.04)
+            (12.27, 14.10)
+        };
+        \addlegendentry{Frozen LLM Projectors}
+
+        % LoRA-adapted models
+        \addplot[only marks, mark=square*, mark size=2.5pt, color=cvgreen!85!black, fill=cvgreen!80] coordinates {
+            (11.99, 13.41)
+            (11.78, 13.27)
+            (11.58, 12.82)
+            (11.53, 13.16)
+        };
+        \addlegendentry{LoRA-Adapted Models}
+
+        % Proposed Unified t5 (solid gold pentagon with dark outline)
+        \addplot[only marks, mark=pentagon*, mark size=4.0pt, color=t5gold!95!black, draw=textdark, line width=0.6pt] coordinates {
+            (11.43, 12.75)
+        };
+        \addlegendentry{Proposed Unified (\texttt{t5})}
+
+        % Decoupled Post-Correction Control
+        \addplot[only marks, mark=diamond*, mark size=3.5pt, color=postcorrred, fill=postcorrred!85] coordinates {
+            (13.60, 16.99)
+        };
+        \addlegendentry{Decoupled Post-Corr. (\texttt{t4})}
+
+        % Clean non-overlapping model labels
+        \node[font=\sffamily\tiny, text=issaiblue!90!black, anchor=west] at (axis cs:13.27, 14.84) {\texttt{t0}};
+        \node[font=\sffamily\tiny, text=issaiblue!90!black, anchor=east] at (axis cs:13.14, 15.01) {\texttt{t1-sa}};
+        \node[font=\sffamily\tiny, text=issaiblue!90!black, anchor=west] at (axis cs:13.10, 15.32) {\texttt{t1-pa}};
+        \node[font=\sffamily\tiny, text=issaiblue!90!black, anchor=north] at (axis cs:13.17, 14.48) {\texttt{t1-tail-aug}};
+        \node[font=\sffamily\tiny, text=issaiblue!90!black, anchor=south] at (axis cs:12.49, 14.39) {\texttt{t1-ng}};
+        \node[font=\sffamily\tiny, text=issaiblue!90!black, anchor=north west] at (axis cs:12.39, 14.02) {\texttt{t2-ng-ta}};
+        \node[font=\sffamily\tiny, text=issaiblue!90!black, anchor=east] at (axis cs:12.22, 14.12) {\texttt{t3-ctx}};
+
+        \node[font=\sffamily\tiny, text=cvgreen!75!black, anchor=west] at (axis cs:12.04, 13.45) {\texttt{t1-mlp-lora}};
+        \node[font=\sffamily\tiny, text=cvgreen!75!black, anchor=north west] at (axis cs:11.81, 13.25) {\texttt{t1-lora}};
+        \node[font=\sffamily\tiny, text=cvgreen!75!black, anchor=south] at (axis cs:11.53, 13.22) {\texttt{t4-ctx-lora}};
+        \node[font=\sffamily\tiny, text=cvgreen!75!black, anchor=west] at (axis cs:11.64, 12.79) {\texttt{t1-tail-lora}};
+
+        \node[font=\sffamily\scriptsize\bfseries, text=t5gold!90!black, anchor=east] at (axis cs:11.35, 12.74) {\texttt{t5}};
+        % Positioned cleanly below-left of the red diamond so ZERO overlap with legend!
+        \node[font=\sffamily\tiny\bfseries, text=postcorrred, anchor=north east, fill=red!6, draw=postcorrred!50, rounded corners=1.5pt, inner sep=1.8pt, align=right]
+            at (axis cs:13.88, 16.82) {\texttt{t4-postcorr}\\(13.60, 16.99)};
+    \end{axis}
+
+    % =========================================================
+    % PANEL (b): 2x2 Factorial Interaction Plot under LoRA
+    % =========================================================
+    \begin{axis}[
+        name=panelB,
+        at={($(panelA.east)+(1.65cm,0)$)},
+        anchor=west,
+        width=7.4cm,
+        height=6.6cm,
+        xmin=-0.38, xmax=1.38,
+        ymin=11.12, ymax=13.92,
+        ylabel={\footnotesize Word Error Rate (WER \%) $\downarrow$},
+        ylabel style={text=textdark},
+        title={\small\textbf{(b) $2 \times 2$ Factorial Interaction (LoRA Regime)}},
+        title style={text=textdark, yshift=2pt},
+        xtick={0, 1},
+        xticklabels={
+            \shortstack{\textbf{Without Tail-Aug}\\\scriptsize (\texttt{t1-lora} / \texttt{t4-ctx-lora})},
+            \shortstack{\textbf{With Tail-Aug}\\\scriptsize (\texttt{t1-tail-lora} / \texttt{t5})}
+        },
+        xticklabel style={font=\sffamily\scriptsize, text=textdark, align=center},
+        ytick={11.5, 12.0, 12.5, 13.0, 13.5},
+        yticklabel style={font=\sffamily\scriptsize, text=textmuted},
+        ymajorgrids=true,
+        grid style={dashed, draw=gridgray},
+        legend style={
+            font=\sffamily\tiny,
+            at={(0.98,0.98)},
+            anchor=north east,
+            draw=gridgray,
+            fill=white,
+            fill opacity=0.95,
+            rounded corners=2pt,
+            cells={anchor=west}
+        }
+    ]
+        % Divider band separating Out-of-Domain (top) and In-Domain (bottom)
+        \draw[slatecolor!45, dashed, line width=0.8pt] (axis cs:-0.38, 12.28) -- (axis cs:1.38, 12.28);
+        \node[font=\sffamily\tiny\bfseries, text=cvgreen!75!black, anchor=west] at (axis cs:-0.34, 12.39) {Out-of-Domain (CV-TR)};
+        \node[font=\sffamily\tiny\bfseries, text=issaiblue!85!black, anchor=west] at (axis cs:-0.34, 12.17) {In-Domain (ISSAI\_TSC\_218)};
+
+        % CV-TR: Linear Projector
+        \addplot[
+            issaiblue,
+            line width=1.35pt,
+            densely dashed,
+            mark=o,
+            mark size=2.6pt,
+            mark options={solid, fill=white}
+        ] coordinates {(0, 13.27) (1, 12.82)};
+        \addlegendentry{Linear Projector}
+
+        % CV-TR: Multi-Branch Hybrid Projector
+        \addplot[
+            t5gold!95!black,
+            line width=1.55pt,
+            mark=square*,
+            mark size=2.5pt
+        ] coordinates {(0, 13.16) (1, 12.75)};
+        \addlegendentry{Multi-Branch Hybrid}
+
+        % ISSAI: Linear Projector
+        \addplot[
+            issaiblue,
+            line width=1.35pt,
+            densely dashed,
+            mark=o,
+            mark size=2.6pt,
+            mark options={solid, fill=white},
+            forget plot
+        ] coordinates {(0, 11.78) (1, 11.58)};
+
+        % ISSAI: Multi-Branch Hybrid Projector
+        \addplot[
+            t5gold!95!black,
+            line width=1.55pt,
+            mark=square*,
+            mark size=2.5pt,
+            forget plot
+        ] coordinates {(0, 11.53) (1, 11.43)};
+
+        % Value & CER annotations (CV-TR)
+        \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, anchor=south] at (axis cs:0, 13.32) {13.27\% (CER 3.32)};
+        \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black, anchor=north] at (axis cs:0, 13.10) {13.16\% (CER 3.37)};
+        \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, anchor=south] at (axis cs:1, 12.87) {12.82\% (CER 3.19)};
+        \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black, anchor=north] at (axis cs:1, 12.69) {\textbf{12.75\% (CER 3.17)}};
+
+        % Value & CER annotations (ISSAI)
+        \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, anchor=south] at (axis cs:0, 11.83) {11.78\% (CER 3.40)};
+        \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black, anchor=north] at (axis cs:0, 11.47) {11.53\% (CER 3.25)};
+        \node[font=\sffamily\tiny\bfseries, text=issaiblue!90!black, anchor=south] at (axis cs:1, 11.63) {11.58\% (CER 3.15)};
+        \node[font=\sffamily\tiny\bfseries, text=t5gold!90!black, anchor=north] at (axis cs:1, 11.37) {\textbf{11.43\% (CER 3.21)}};
+
+        % Clean slope callouts (placed clearly off the lines)
+        \node[font=\sffamily\tiny\itshape, text=t5gold!85!black] at (axis cs:0.46, 12.82) {$-$0.41\%};
+        \node[font=\sffamily\tiny\itshape, text=t5gold!85!black] at (axis cs:0.50, 11.35) {$-$0.10\%};
+    \end{axis}
+
+\end{tikzpicture}
+\end{document}
